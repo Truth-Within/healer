@@ -19,8 +19,13 @@ class VerificationCase(UUIDPk, Timestamped, Base):
     __table_args__ = (
         check_in("subject_type", ["professional", "facility"]),
         check_in("status", [s.value for s in VerificationStatus]),
-        Index("uq_verification_open_case", "subject_type", "subject_id", unique=True,
-              postgresql_where=text("status IN ('submitted','pending_review','info_required')")),
+        Index(
+            "uq_verification_open_case",
+            "subject_type",
+            "subject_id",
+            unique=True,
+            postgresql_where=text("status IN ('submitted','pending_review','info_required')"),
+        ),
     )
 
     subject_type: Mapped[str] = mapped_column(String(20))

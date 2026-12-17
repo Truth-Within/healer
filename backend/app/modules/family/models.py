@@ -38,8 +38,13 @@ class CareRelationship(UUIDPk, Timestamped, Base):
     __table_args__ = (
         check_in("authority", [a.value for a in Authority]),
         check_in("status", [s.value for s in RelationshipStatus]),
-        Index("uq_care_rel_active", "caregiver_user_id", "patient_id", unique=True,
-              postgresql_where=text("status <> 'revoked'")),
+        Index(
+            "uq_care_rel_active",
+            "caregiver_user_id",
+            "patient_id",
+            unique=True,
+            postgresql_where=text("status <> 'revoked'"),
+        ),
     )
 
     caregiver_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)

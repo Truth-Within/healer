@@ -18,8 +18,9 @@ def run_migrations_online() -> None:
     url = config.attributes.get("database_url") or get_settings().database_url
     engine = create_engine(url, poolclass=pool.NullPool)
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=metadata, include_object=include_object,
-                          compare_type=True)
+        context.configure(
+            connection=connection, target_metadata=metadata, include_object=include_object, compare_type=True
+        )
         with context.begin_transaction():
             context.run_migrations()
 

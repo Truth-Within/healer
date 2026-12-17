@@ -34,6 +34,7 @@ consent_router = APIRouter(prefix="/consents", tags=["consent"])
 
 # --- schemas ----------------------------------------------------------------------------------------------
 
+
 class PatientOut(ORMModel):
     id: uuid.UUID
     full_name: str
@@ -140,20 +141,32 @@ def _patient_out(db: Session, p: PatientProfile, viewer: uuid.UUID) -> PatientOu
     if p.user_id == viewer:
         rel = "self"
     else:
-        cr = db.execute(select(CareRelationship).where(CareRelationship.caregiver_user_id == viewer,
-                                                       CareRelationship.patient_id == p.id,
-                                                       CareRelationship.status == RelationshipStatus.ACTIVE)
-                        ).scalar_one_or_none()
+        cr = db.execute(
+            select(CareRelationship).where(
+                CareRelationship.caregiver_user_id == viewer,
+                CareRelationship.patient_id == p.id,
+                CareRelationship.status == RelationshipStatus.ACTIVE,
+            )
+        ).scalar_one_or_none()
         rel = cr.authority if cr else "none"
-    return PatientOut(id=p.id, full_name=p.full_name, date_of_birth=p.date_of_birth, sex=p.sex, phone=p.phone,
-                      preferred_language=p.preferred_language, district=p.district,
-                      emergency_contact_name=p.emergency_contact_name,
-                      emergency_contact_phone=p.emergency_contact_phone,
-                      accessibility_needs=p.accessibility_needs or {}, has_own_account=p.user_id is not None,
-                      relationship=rel)
+    return PatientOut(
+        id=p.id,
+        full_name=p.full_name,
+        date_of_birth=p.date_of_birth,
+        sex=p.sex,
+        phone=p.phone,
+        preferred_language=p.preferred_language,
+        district=p.district,
+        emergency_contact_name=p.emergency_contact_name,
+        emergency_contact_phone=p.emergency_contact_phone,
+        accessibility_needs=p.accessibility_needs or {},
+        has_own_account=p.user_id is not None,
+        relationship=rel,
+    )
 
 
 # --- patient profiles ---------------------------------------------------------------------------------------
+
 
 @router.get("", response_model=list[PatientOut], summary="Patients I can act for (myself and family)")
 def list_patients(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
@@ -169,22 +182,35 @@ def get_patient(patient_id: uuid.UUID, p: Principal = Depends(get_principal), db
 
 
 @router.patch("/{patient_id}", response_model=PatientOut)
-def update_patient(patient_id: uuid.UUID, body: PatientUpdate, p: Principal = Depends(get_principal),
-                   db: Session = Depends(get_db)):
+def update_patient(
+    patient_id: uuid.UUID, body: PatientUpdate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     pat = assert_can_act_for_patient(db, p.user, patient_id, "appointments")
     if pat.user_id not in (None, p.id):
         raise Forbidden("Adults manage their own profile details")
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(pat, k, v)
-    record(db, "patient.updated", "patient", pat.id, actor_id=p.id, patient_id=pat.id,
-           details={"fields": sorted(body.model_fields_set)})
+    record(
+        db,
+        "patient.updated",
+        "patient",
+        pat.id,
+        actor_id=p.id,
+        patient_id=pat.id,
+        details={"fields": sorted(body.model_fields_set)},
+    )
     db.flush()
     return _patient_out(db, pat, p.id)
 
 
 def _addr_out(a: SavedAddress) -> AddressOut:
-    return AddressOut(id=a.id, label=a.label, address_text=a.address_text,
-                      location=GeoPoint.from_geography(a.location), is_default=a.is_default)
+    return AddressOut(
+        id=a.id,
+        label=a.label,
+        address_text=a.address_text,
+        location=GeoPoint.from_geography(a.location),
+        is_default=a.is_default,
+    )
 
 
 @router.get("/{patient_id}/addresses", response_model=list[AddressOut])
@@ -195,22 +221,29 @@ def list_addresses(patient_id: uuid.UUID, p: Principal = Depends(get_principal),
 
 
 @router.post("/{patient_id}/addresses", response_model=AddressOut, status_code=201)
-def add_address(patient_id: uuid.UUID, body: AddressIn, p: Principal = Depends(get_principal),
-                db: Session = Depends(get_db)):
+def add_address(
+    patient_id: uuid.UUID, body: AddressIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     assert_can_act_for_patient(db, p.user, patient_id, "appointments")
     if body.is_default:
         for a in db.execute(select(SavedAddress).where(SavedAddress.patient_id == patient_id)).scalars():
             a.is_default = False
-    a = SavedAddress(patient_id=patient_id, label=body.label, address_text=body.address_text,
-                     location=body.location.wkt() if body.location else None, is_default=body.is_default)
+    a = SavedAddress(
+        patient_id=patient_id,
+        label=body.label,
+        address_text=body.address_text,
+        location=body.location.wkt() if body.location else None,
+        is_default=body.is_default,
+    )
     db.add(a)
     db.flush()
     return _addr_out(a)
 
 
 @router.delete("/{patient_id}/addresses/{address_id}", response_model=Ok)
-def delete_address(patient_id: uuid.UUID, address_id: uuid.UUID, p: Principal = Depends(get_principal),
-                   db: Session = Depends(get_db)):
+def delete_address(
+    patient_id: uuid.UUID, address_id: uuid.UUID, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     assert_can_act_for_patient(db, p.user, patient_id, "appointments")
     a = db.get(SavedAddress, address_id)
     if a is None or a.patient_id != patient_id:
@@ -221,41 +254,80 @@ def delete_address(patient_id: uuid.UUID, address_id: uuid.UUID, p: Principal = 
 
 # --- family -------------------------------------------------------------------------------------------------
 
+
 def _rel_out(db: Session, r: CareRelationship) -> CareRelOut:
     pat = db.get(PatientProfile, r.patient_id)
     cg = db.get(User, r.caregiver_user_id)
-    return CareRelOut(id=r.id, patient_id=r.patient_id, patient_name=pat.full_name if pat else "?",
-                      caregiver_user_id=r.caregiver_user_id, caregiver_name=cg.full_name if cg else "?",
-                      relationship_label=r.relationship_label, authority=r.authority, status=r.status,
-                      scopes=r.scopes, created_at=r.created_at)
+    return CareRelOut(
+        id=r.id,
+        patient_id=r.patient_id,
+        patient_name=pat.full_name if pat else "?",
+        caregiver_user_id=r.caregiver_user_id,
+        caregiver_name=cg.full_name if cg else "?",
+        relationship_label=r.relationship_label,
+        authority=r.authority,
+        status=r.status,
+        scopes=r.scopes,
+        created_at=r.created_at,
+    )
 
 
-@family_router.post("/dependants", response_model=CareRelOut, status_code=201,
-                    summary="Add a child (under 18) whom you are the parent or legal guardian of")
+@family_router.post(
+    "/dependants",
+    response_model=CareRelOut,
+    status_code=201,
+    summary="Add a child (under 18) whom you are the parent or legal guardian of",
+)
 def add_dependant(body: DependantIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     if not is_minor(body.date_of_birth):
-        raise AppError("Adults must create their own account and invite you as an authorised representative",
-                       code="adult_requires_consent")
+        raise AppError(
+            "Adults must create their own account and invite you as an authorised representative",
+            code="adult_requires_consent",
+        )
     if body.date_of_birth > date.today():
         raise AppError("Date of birth cannot be in the future", code="invalid_dob")
-    pat = PatientProfile(user_id=None, created_by_user_id=p.id, full_name=body.full_name,
-                         date_of_birth=body.date_of_birth, sex=body.sex, preferred_language=p.user.preferred_language)
+    pat = PatientProfile(
+        user_id=None,
+        created_by_user_id=p.id,
+        full_name=body.full_name,
+        date_of_birth=body.date_of_birth,
+        sex=body.sex,
+        preferred_language=p.user.preferred_language,
+    )
     db.add(pat)
     db.flush()
-    rel = CareRelationship(caregiver_user_id=p.id, patient_id=pat.id, relationship_label=body.relationship_label,
-                           authority=Authority.GUARDIAN_OF_MINOR, status=RelationshipStatus.ACTIVE,
-                           scopes=list(CARE_SCOPES), accepted_at=utcnow())
+    rel = CareRelationship(
+        caregiver_user_id=p.id,
+        patient_id=pat.id,
+        relationship_label=body.relationship_label,
+        authority=Authority.GUARDIAN_OF_MINOR,
+        status=RelationshipStatus.ACTIVE,
+        scopes=list(CARE_SCOPES),
+        accepted_at=utcnow(),
+    )
     db.add(rel)
     db.flush()
-    record(db, "family.dependant_added", "patient", pat.id, actor_id=p.id, patient_id=pat.id,
-           details={"attestation": "caller attested parental/guardian responsibility"})
+    record(
+        db,
+        "family.dependant_added",
+        "patient",
+        pat.id,
+        actor_id=p.id,
+        patient_id=pat.id,
+        details={"attestation": "caller attested parental/guardian responsibility"},
+    )
     return _rel_out(db, rel)
 
 
-@family_router.post("/representatives", response_model=CareRelOut, status_code=201,
-                    summary="As an adult patient, authorise another account holder to help manage your care")
-def invite_representative(body: RepresentativeInvite, p: Principal = Depends(get_principal),
-                          db: Session = Depends(get_db)):
+@family_router.post(
+    "/representatives",
+    response_model=CareRelOut,
+    status_code=201,
+    summary="As an adult patient, authorise another account holder to help manage your care",
+)
+def invite_representative(
+    body: RepresentativeInvite, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     me = own_patient_profile(db, p.id)
     if me is None:
         raise Forbidden("Only patients can authorise representatives")
@@ -265,28 +337,53 @@ def invite_representative(body: RepresentativeInvite, p: Principal = Depends(get
     caregiver = find_user(db, body.identifier)
     if caregiver is None or caregiver.id == p.id:
         raise NotFound("No other HEALER account matches that email or phone")
-    exists = db.execute(select(CareRelationship).where(CareRelationship.caregiver_user_id == caregiver.id,
-                                                       CareRelationship.patient_id == me.id,
-                                                       CareRelationship.status != RelationshipStatus.REVOKED)).first()
+    exists = db.execute(
+        select(CareRelationship).where(
+            CareRelationship.caregiver_user_id == caregiver.id,
+            CareRelationship.patient_id == me.id,
+            CareRelationship.status != RelationshipStatus.REVOKED,
+        )
+    ).first()
     if exists:
         raise Conflict("This person already has access or a pending invitation")
     # The patient (data subject) is granting access, so it is active immediately.
-    rel = CareRelationship(caregiver_user_id=caregiver.id, patient_id=me.id,
-                           relationship_label=body.relationship_label,
-                           authority=Authority.AUTHORIZED_REPRESENTATIVE, status=RelationshipStatus.ACTIVE,
-                           scopes=sorted(set(body.scopes)), accepted_at=utcnow())
+    rel = CareRelationship(
+        caregiver_user_id=caregiver.id,
+        patient_id=me.id,
+        relationship_label=body.relationship_label,
+        authority=Authority.AUTHORIZED_REPRESENTATIVE,
+        status=RelationshipStatus.ACTIVE,
+        scopes=sorted(set(body.scopes)),
+        accepted_at=utcnow(),
+    )
     db.add(rel)
     db.flush()
-    notify(db, caregiver.id, "family.access_granted", "You can now help manage someone's care",
-           f"{me.full_name} has authorised you on HEALER. You can see this in Family.",
-           {"relationship_id": str(rel.id)})
-    record(db, "family.representative_authorised", "care_relationship", rel.id, actor_id=p.id, patient_id=me.id,
-           details={"scopes": rel.scopes})
+    notify(
+        db,
+        caregiver.id,
+        "family.access_granted",
+        "You can now help manage someone's care",
+        f"{me.full_name} has authorised you on HEALER. You can see this in Family.",
+        {"relationship_id": str(rel.id)},
+    )
+    record(
+        db,
+        "family.representative_authorised",
+        "care_relationship",
+        rel.id,
+        actor_id=p.id,
+        patient_id=me.id,
+        details={"scopes": rel.scopes},
+    )
     return _rel_out(db, rel)
 
 
-@family_router.post("/request-access", response_model=CareRelOut, status_code=201,
-                    summary="Ask an adult patient to authorise you; they must accept")
+@family_router.post(
+    "/request-access",
+    response_model=CareRelOut,
+    status_code=201,
+    summary="Ask an adult patient to authorise you; they must accept",
+)
 def request_access(body: RepresentativeInvite, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     target_user = find_user(db, body.identifier)
     target = own_patient_profile(db, target_user.id) if target_user else None
@@ -295,19 +392,33 @@ def request_access(body: RepresentativeInvite, p: Principal = Depends(get_princi
     bad = set(body.scopes) - set(CARE_SCOPES)
     if bad:
         raise AppError("Unknown scope", code="invalid_scope")
-    exists = db.execute(select(CareRelationship).where(CareRelationship.caregiver_user_id == p.id,
-                                                       CareRelationship.patient_id == target.id,
-                                                       CareRelationship.status != RelationshipStatus.REVOKED)).first()
+    exists = db.execute(
+        select(CareRelationship).where(
+            CareRelationship.caregiver_user_id == p.id,
+            CareRelationship.patient_id == target.id,
+            CareRelationship.status != RelationshipStatus.REVOKED,
+        )
+    ).first()
     if exists:
         raise Conflict("You already have access or a pending request")
-    rel = CareRelationship(caregiver_user_id=p.id, patient_id=target.id, relationship_label=body.relationship_label,
-                           authority=Authority.AUTHORIZED_REPRESENTATIVE, status=RelationshipStatus.PENDING,
-                           scopes=sorted(set(body.scopes)))
+    rel = CareRelationship(
+        caregiver_user_id=p.id,
+        patient_id=target.id,
+        relationship_label=body.relationship_label,
+        authority=Authority.AUTHORIZED_REPRESENTATIVE,
+        status=RelationshipStatus.PENDING,
+        scopes=sorted(set(body.scopes)),
+    )
     db.add(rel)
     db.flush()
-    notify(db, target_user.id, "family.access_requested", "Someone asked to help manage your care",
-           f"{p.user.full_name} asked for access on HEALER. Nothing is shared unless you accept.",
-           {"relationship_id": str(rel.id)})
+    notify(
+        db,
+        target_user.id,
+        "family.access_requested",
+        "Someone asked to help manage your care",
+        f"{p.user.full_name} asked for access on HEALER. Nothing is shared unless you accept.",
+        {"relationship_id": str(rel.id)},
+    )
     return _rel_out(db, rel)
 
 
@@ -315,8 +426,9 @@ def request_access(body: RepresentativeInvite, p: Principal = Depends(get_princi
 def list_family(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     me = own_patient_profile(db, p.id)
     q = select(CareRelationship).where(CareRelationship.status != RelationshipStatus.REVOKED)
-    rows = db.execute(q.where((CareRelationship.caregiver_user_id == p.id) |
-                              (CareRelationship.patient_id == (me.id if me else None)))).scalars()
+    rows = db.execute(
+        q.where((CareRelationship.caregiver_user_id == p.id) | (CareRelationship.patient_id == (me.id if me else None)))
+    ).scalars()
     return [_rel_out(db, r) for r in rows]
 
 
@@ -330,8 +442,13 @@ def accept(relationship_id: uuid.UUID, p: Principal = Depends(get_principal), db
         raise Conflict("Request is not pending")
     rel.status, rel.accepted_at = RelationshipStatus.ACTIVE, utcnow()
     record(db, "family.access_accepted", "care_relationship", rel.id, actor_id=p.id, patient_id=me.id)
-    notify(db, rel.caregiver_user_id, "family.access_accepted", "Access accepted",
-           f"{me.full_name} accepted your request on HEALER.")
+    notify(
+        db,
+        rel.caregiver_user_id,
+        "family.access_accepted",
+        "Access accepted",
+        f"{me.full_name} accepted your request on HEALER.",
+    )
     return _rel_out(db, rel)
 
 
@@ -342,19 +459,25 @@ def revoke(relationship_id: uuid.UUID, p: Principal = Depends(get_principal), db
     if rel is None or (rel.caregiver_user_id != p.id and (me is None or rel.patient_id != me.id)):
         raise NotFound("Relationship not found")
     if rel.authority == Authority.GUARDIAN_OF_MINOR and rel.caregiver_user_id == p.id:
-        others = db.execute(select(CareRelationship).where(CareRelationship.patient_id == rel.patient_id,
-                                                           CareRelationship.id != rel.id,
-                                                           CareRelationship.status == RelationshipStatus.ACTIVE)
-                            ).first()
+        others = db.execute(
+            select(CareRelationship).where(
+                CareRelationship.patient_id == rel.patient_id,
+                CareRelationship.id != rel.id,
+                CareRelationship.status == RelationshipStatus.ACTIVE,
+            )
+        ).first()
         if not others:
-            raise AppError("A child must keep at least one guardian. Contact support to transfer guardianship.",
-                           code="last_guardian")
+            raise AppError(
+                "A child must keep at least one guardian. Contact support to transfer guardianship.",
+                code="last_guardian",
+            )
     rel.status, rel.revoked_at, rel.revoked_by_user_id = RelationshipStatus.REVOKED, utcnow(), p.id
     record(db, "family.access_revoked", "care_relationship", rel.id, actor_id=p.id, patient_id=rel.patient_id)
     return _rel_out(db, rel)
 
 
 # --- consent ------------------------------------------------------------------------------------------------
+
 
 def _consent_out(db: Session, c: ConsentRecord) -> ConsentOut:
     name = None
@@ -385,23 +508,36 @@ def grant_consent(body: ConsentIn, p: Principal = Depends(get_principal), db: Se
         model = ProfessionalProfile if body.grantee_type == GranteeType.PROFESSIONAL else Facility
         g = db.get(model, body.grantee_id) if body.grantee_id else None
         if g is None or g.verification_status != "verified":
-            raise AppError("Consent can only be granted to a verified professional or facility",
-                           code="invalid_grantee")
-    c = ConsentRecord(patient_id=pat.id, grantee_type=body.grantee_type, grantee_id=body.grantee_id,
-                      purpose=body.purpose, scopes=sorted(set(body.scopes)), granted_by_user_id=p.id,
-                      expires_at=utcnow() + timedelta(days=body.duration_days) if body.duration_days else None)
+            raise AppError("Consent can only be granted to a verified professional or facility", code="invalid_grantee")
+    c = ConsentRecord(
+        patient_id=pat.id,
+        grantee_type=body.grantee_type,
+        grantee_id=body.grantee_id,
+        purpose=body.purpose,
+        scopes=sorted(set(body.scopes)),
+        granted_by_user_id=p.id,
+        expires_at=utcnow() + timedelta(days=body.duration_days) if body.duration_days else None,
+    )
     db.add(c)
     db.flush()
-    record(db, "consent.granted", "consent", c.id, actor_id=p.id, patient_id=pat.id,
-           details={"grantee_type": c.grantee_type, "scopes": c.scopes})
+    record(
+        db,
+        "consent.granted",
+        "consent",
+        c.id,
+        actor_id=p.id,
+        patient_id=pat.id,
+        details={"grantee_type": c.grantee_type, "scopes": c.scopes},
+    )
     return _consent_out(db, c)
 
 
 @consent_router.get("", response_model=list[ConsentOut])
 def list_consents(patient_id: uuid.UUID, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     assert_can_act_for_patient(db, p.user, patient_id, "documents")
-    rows = db.execute(select(ConsentRecord).where(ConsentRecord.patient_id == patient_id)
-                      .order_by(ConsentRecord.granted_at.desc())).scalars()
+    rows = db.execute(
+        select(ConsentRecord).where(ConsentRecord.patient_id == patient_id).order_by(ConsentRecord.granted_at.desc())
+    ).scalars()
     return [_consent_out(db, c) for c in rows]
 
 

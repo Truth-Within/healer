@@ -75,22 +75,40 @@ def create_referral(body: ReferralIn, p: Principal = Depends(get_principal), db:
         fac = db.get(Facility, body.to_facility_id)
         if fac is None or fac.verification_status != VerificationStatus.VERIFIED:
             raise AppError("Referrals go to a verified facility", code="invalid_target")
-        notify_users |= set(db.execute(select(FacilityMember.user_id).where(
-            FacilityMember.facility_id == fac.id)).scalars())
-    ref = Referral(patient_id=appt.patient_id, from_professional_id=prof.id, to_professional_id=body.to_professional_id,
-                   to_facility_id=body.to_facility_id, source_appointment_id=appt.id, reason=body.reason,
-                   urgency=body.urgency)
+        notify_users |= set(
+            db.execute(select(FacilityMember.user_id).where(FacilityMember.facility_id == fac.id)).scalars()
+        )
+    ref = Referral(
+        patient_id=appt.patient_id,
+        from_professional_id=prof.id,
+        to_professional_id=body.to_professional_id,
+        to_facility_id=body.to_facility_id,
+        source_appointment_id=appt.id,
+        reason=body.reason,
+        urgency=body.urgency,
+    )
     db.add(ref)
     db.flush()
     record(db, "referral.sent", "referral", ref.id, actor_id=p.id, patient_id=appt.patient_id)
     for uid in notify_users:
-        notify(db, uid, "referral.received", "New referral", "You received a referral. Open HEALER to review it.",
-               {"referral_id": str(ref.id)})
+        notify(
+            db,
+            uid,
+            "referral.received",
+            "New referral",
+            "You received a referral. Open HEALER to review it.",
+            {"referral_id": str(ref.id)},
+        )
     patient = db.get(PatientProfile, appt.patient_id)
     if patient and patient.user_id:
-        notify(db, patient.user_id, "referral.sent", "You were referred",
-               f"{prof.display_name} referred you for further care. Open HEALER for details.",
-               {"referral_id": str(ref.id)})
+        notify(
+            db,
+            patient.user_id,
+            "referral.sent",
+            "You were referred",
+            f"{prof.display_name} referred you for further care. Open HEALER for details.",
+            {"referral_id": str(ref.id)},
+        )
     return ref
 
 
@@ -107,8 +125,11 @@ def _viewer_filter(db: Session, p: Principal):
 
 @router.get("", response_model=list[ReferralOut])
 def list_referrals(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    return list(db.execute(select(Referral).where(_viewer_filter(db, p))
-                           .order_by(Referral.created_at.desc()).limit(100)).scalars())
+    return list(
+        db.execute(
+            select(Referral).where(_viewer_filter(db, p)).order_by(Referral.created_at.desc()).limit(100)
+        ).scalars()
+    )
 
 
 class RespondIn(BaseModel):
@@ -116,21 +137,32 @@ class RespondIn(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
-_TRANSITIONS = {"accept": ("sent", "accepted"), "decline": ("sent", "declined"),
-                "complete": ("accepted", "completed"), "cancel": ("sent", "cancelled")}
+_TRANSITIONS = {
+    "accept": ("sent", "accepted"),
+    "decline": ("sent", "declined"),
+    "complete": ("accepted", "completed"),
+    "cancel": ("sent", "cancelled"),
+}
 
 
 @router.post("/{referral_id}/respond", response_model=ReferralOut)
-def respond(referral_id: uuid.UUID, body: RespondIn, p: Principal = Depends(get_principal),
-            db: Session = Depends(get_db)):
+def respond(
+    referral_id: uuid.UUID, body: RespondIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     ref = db.get(Referral, referral_id, with_for_update=True)
     if ref is None:
         raise NotFound("Referral not found")
     prof = professional_for_user(db, p.id)
     is_sender = prof is not None and ref.from_professional_id == prof.id
     is_receiver = (prof is not None and ref.to_professional_id == prof.id) or (
-        ref.to_facility_id is not None and db.execute(select(FacilityMember.id).where(
-            FacilityMember.facility_id == ref.to_facility_id, FacilityMember.user_id == p.id)).first() is not None)
+        ref.to_facility_id is not None
+        and db.execute(
+            select(FacilityMember.id).where(
+                FacilityMember.facility_id == ref.to_facility_id, FacilityMember.user_id == p.id
+            )
+        ).first()
+        is not None
+    )
     if not (is_sender or is_receiver):
         raise NotFound("Referral not found")
     if (body.action == "cancel") != is_sender or (body.action != "cancel" and not is_receiver):

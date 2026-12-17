@@ -39,16 +39,30 @@ def _owner_user_ids(db: Session, subject_type: str, subject) -> list[uuid.UUID]:
         return [subject.user_id]
     from app.modules.facilities.models import FacilityMember
 
-    return list(db.execute(select(FacilityMember.user_id).where(FacilityMember.facility_id == subject.id,
-                                                                  FacilityMember.member_role == "facility_admin"))
-                .scalars())
+    return list(
+        db.execute(
+            select(FacilityMember.user_id).where(
+                FacilityMember.facility_id == subject.id, FacilityMember.member_role == "facility_admin"
+            )
+        ).scalars()
+    )
 
 
 def _event(db: Session, case: VerificationCase, actor: uuid.UUID | None, action: str, to: str, note: str | None):
-    db.add(VerificationEvent(case_id=case.id, actor_user_id=actor, action=action, from_status=case.status,
-                             to_status=to, note=note))
-    record(db, f"verification.{action}", case.subject_type, case.subject_id, actor_id=actor,
-           actor_type="user" if actor else "system", details={"case_id": str(case.id), "to": to})
+    db.add(
+        VerificationEvent(
+            case_id=case.id, actor_user_id=actor, action=action, from_status=case.status, to_status=to, note=note
+        )
+    )
+    record(
+        db,
+        f"verification.{action}",
+        case.subject_type,
+        case.subject_id,
+        actor_id=actor,
+        actor_type="user" if actor else "system",
+        details={"case_id": str(case.id), "to": to},
+    )
     case.status = to
 
 
@@ -61,9 +75,13 @@ def _set_subject_status(subject, status: str, valid_until: date | None = None) -
 
 
 def open_case(db: Session, subject_type: str, subject_id: uuid.UUID) -> VerificationCase | None:
-    return db.execute(select(VerificationCase).where(
-        VerificationCase.subject_type == subject_type, VerificationCase.subject_id == subject_id,
-        VerificationCase.status.in_(OPEN))).scalar_one_or_none()
+    return db.execute(
+        select(VerificationCase).where(
+            VerificationCase.subject_type == subject_type,
+            VerificationCase.subject_id == subject_id,
+            VerificationCase.status.in_(OPEN),
+        )
+    ).scalar_one_or_none()
 
 
 def submit(db: Session, subject_type: str, subject_id: uuid.UUID, actor_id: uuid.UUID) -> VerificationCase:
@@ -71,16 +89,21 @@ def submit(db: Session, subject_type: str, subject_id: uuid.UUID, actor_id: uuid
     today = date.today()
     if subject_type == "professional":
         if subject.category in VERIFICATION_DISABLED_CATEGORIES:
-            raise AppError("Verification for this professional category is not yet available while regulatory "
-                           "requirements are confirmed", code="category_not_verifiable")
+            raise AppError(
+                "Verification for this professional category is not yet available while regulatory "
+                "requirements are confirmed",
+                code="category_not_verifiable",
+            )
         licences = db.execute(select(Licence).where(Licence.professional_id == subject_id)).scalars().all()
         if not any(lic.expires_on >= today and lic.evidence_file_id for lic in licences):
-            raise AppError("Add at least one current practising licence with evidence before submitting",
-                           code="licence_required")
+            raise AppError(
+                "Add at least one current practising licence with evidence before submitting", code="licence_required"
+            )
     else:
         if not (subject.licence_number and subject.licence_expires_on and subject.licence_expires_on >= today):
-            raise AppError("Add the facility's current licence number and expiry date before submitting",
-                           code="licence_required")
+            raise AppError(
+                "Add the facility's current licence number and expiry date before submitting", code="licence_required"
+            )
     if subject.verification_status in (VS.SUSPENDED, VS.REVOKED):
         raise AppError("This account is suspended or revoked; contact HEALER Operations", code="not_allowed")
 
@@ -94,8 +117,11 @@ def submit(db: Session, subject_type: str, subject_id: uuid.UUID, actor_id: uuid
     case = VerificationCase(subject_type=subject_type, subject_id=subject_id, status=VS.SUBMITTED, checks={})
     db.add(case)
     db.flush()
-    db.add(VerificationEvent(case_id=case.id, actor_user_id=actor_id, action="submitted", from_status=None,
-                             to_status=VS.SUBMITTED))
+    db.add(
+        VerificationEvent(
+            case_id=case.id, actor_user_id=actor_id, action="submitted", from_status=None, to_status=VS.SUBMITTED
+        )
+    )
     record(db, "verification.submitted", subject_type, subject_id, actor_id=actor_id)
     # Reverification of a verified subject keeps the current badge until a decision is made.
     if subject.verification_status != VS.VERIFIED:
@@ -132,14 +158,25 @@ def request_info(db: Session, case_id: uuid.UUID, reviewer_id: uuid.UUID, note: 
     if subject.verification_status != VS.VERIFIED:
         _set_subject_status(subject, VS.INFO_REQUIRED)
     for uid in _owner_user_ids(db, case.subject_type, subject):
-        notify(db, uid, "verification.info_required", "More information needed for verification",
-               "A HEALER reviewer needs more information. Open your verification page for details.",
-               {"case_id": str(case.id)})
+        notify(
+            db,
+            uid,
+            "verification.info_required",
+            "More information needed for verification",
+            "A HEALER reviewer needs more information. Open your verification page for details.",
+            {"case_id": str(case.id)},
+        )
     return case
 
 
-def approve(db: Session, case_id: uuid.UUID, reviewer_id: uuid.UUID, checks: dict[str, bool],
-            valid_until: date, note: str | None) -> VerificationCase:
+def approve(
+    db: Session,
+    case_id: uuid.UUID,
+    reviewer_id: uuid.UUID,
+    checks: dict[str, bool],
+    valid_until: date,
+    note: str | None,
+) -> VerificationCase:
     case = get_case(db, case_id)
     if case.status != VS.PENDING_REVIEW:
         raise Conflict("Only cases under review can be approved", code="invalid_transition")
@@ -148,20 +185,29 @@ def approve(db: Session, case_id: uuid.UUID, reviewer_id: uuid.UUID, checks: dic
     required = PROFESSIONAL_CHECKS if case.subject_type == "professional" else FACILITY_CHECKS
     missing = [c for c in required if not checks.get(c)]
     if missing:
-        raise AppError("All verification checks must be confirmed before approval", code="checks_incomplete",
-                       details={"missing": missing})
+        raise AppError(
+            "All verification checks must be confirmed before approval",
+            code="checks_incomplete",
+            details={"missing": missing},
+        )
     if valid_until <= date.today():
         raise AppError("Verification must be valid into the future", code="invalid_valid_until")
     subject = _subject(db, case.subject_type, case.subject_id)
     if case.subject_type == "professional":
-        licences = db.execute(select(Licence).where(Licence.professional_id == subject.id,
-                                                    Licence.expires_on >= date.today())).scalars().all()
+        licences = (
+            db.execute(select(Licence).where(Licence.professional_id == subject.id, Licence.expires_on >= date.today()))
+            .scalars()
+            .all()
+        )
         if not licences:
             raise AppError("No current licence on file", code="licence_required")
         latest_expiry = max(lic.expires_on for lic in licences)
         if valid_until > latest_expiry:
-            raise AppError("Verification cannot outlast the practising licence", code="invalid_valid_until",
-                           details={"licence_expires_on": latest_expiry.isoformat()})
+            raise AppError(
+                "Verification cannot outlast the practising licence",
+                code="invalid_valid_until",
+                details={"licence_expires_on": latest_expiry.isoformat()},
+            )
         for lic in licences:
             lic.reviewer_confirmed_at = utcnow()
     elif subject.licence_expires_on and valid_until > subject.licence_expires_on:
@@ -174,8 +220,14 @@ def approve(db: Session, case_id: uuid.UUID, reviewer_id: uuid.UUID, checks: dic
     _event(db, case, reviewer_id, "approved", VS.VERIFIED, note)
     _set_subject_status(subject, VS.VERIFIED, valid_until)
     for uid in _owner_user_ids(db, case.subject_type, subject):
-        notify(db, uid, "verification.approved", "Verification approved",
-               f"Your HEALER verification is approved until {valid_until.isoformat()}.", {"case_id": str(case.id)})
+        notify(
+            db,
+            uid,
+            "verification.approved",
+            "Verification approved",
+            f"Your HEALER verification is approved until {valid_until.isoformat()}.",
+            {"case_id": str(case.id)},
+        )
     return case
 
 
@@ -191,26 +243,51 @@ def reject(db: Session, case_id: uuid.UUID, reviewer_id: uuid.UUID, reason: str)
     if subject.verification_status != VS.VERIFIED:
         _set_subject_status(subject, VS.REJECTED)
     for uid in _owner_user_ids(db, case.subject_type, subject):
-        notify(db, uid, "verification.rejected", "Verification not approved",
-               "Your verification request was not approved. Open your verification page for the reason.",
-               {"case_id": str(case.id)})
+        notify(
+            db,
+            uid,
+            "verification.rejected",
+            "Verification not approved",
+            "Your verification request was not approved. Open your verification page for the reason.",
+            {"case_id": str(case.id)},
+        )
     return case
 
 
-def _status_change(db: Session, subject_type: str, subject_id: uuid.UUID, actor: uuid.UUID | None, action: str,
-                   to: str, reason: str, allowed_from: tuple[str, ...]) -> VerificationCase:
+def _status_change(
+    db: Session,
+    subject_type: str,
+    subject_id: uuid.UUID,
+    actor: uuid.UUID | None,
+    action: str,
+    to: str,
+    reason: str,
+    allowed_from: tuple[str, ...],
+) -> VerificationCase:
     subject = _subject(db, subject_type, subject_id)
     if subject.verification_status not in allowed_from:
         raise Conflict(f"Cannot {action} from status '{subject.verification_status}'", code="invalid_transition")
-    case = VerificationCase(subject_type=subject_type, subject_id=subject_id, status=subject.verification_status,
-                            reviewer_user_id=actor, decision_reason=reason, decided_at=utcnow(), checks={})
+    case = VerificationCase(
+        subject_type=subject_type,
+        subject_id=subject_id,
+        status=subject.verification_status,
+        reviewer_user_id=actor,
+        decision_reason=reason,
+        decided_at=utcnow(),
+        checks={},
+    )
     db.add(case)
     db.flush()
     _event(db, case, actor, action, to, reason)
     _set_subject_status(subject, to, subject.verified_until)
     for uid in _owner_user_ids(db, subject_type, subject):
-        notify(db, uid, f"verification.{action}", f"Verification status: {to.replace('_', ' ')}",
-               "Your HEALER verification status changed. Contact HEALER Operations if you have questions.")
+        notify(
+            db,
+            uid,
+            f"verification.{action}",
+            f"Verification status: {to.replace('_', ' ')}",
+            "Your HEALER verification status changed. Contact HEALER Operations if you have questions.",
+        )
     return case
 
 
@@ -226,8 +303,9 @@ def reinstate(db, subject_type, subject_id, actor, reason):
 
 
 def revoke(db, subject_type, subject_id, actor, reason):
-    return _status_change(db, subject_type, subject_id, actor, "revoked", VS.REVOKED, reason,
-                          (VS.VERIFIED, VS.SUSPENDED, VS.EXPIRED))
+    return _status_change(
+        db, subject_type, subject_id, actor, "revoked", VS.REVOKED, reason, (VS.VERIFIED, VS.SUSPENDED, VS.EXPIRED)
+    )
 
 
 def expire_lapsed(db: Session, today: date | None = None) -> int:
@@ -235,24 +313,43 @@ def expire_lapsed(db: Session, today: date | None = None) -> int:
     today = today or date.today()
     count = 0
     for model, stype in ((ProfessionalProfile, "professional"), (Facility, "facility")):
-        lapsed = db.execute(select(model).where(model.verification_status == VS.VERIFIED,
-                                                model.verified_until < today).with_for_update()).scalars().all()
+        lapsed = (
+            db.execute(
+                select(model)
+                .where(model.verification_status == VS.VERIFIED, model.verified_until < today)
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
         for subject in lapsed:
-            _status_change(db, stype, subject.id, None, "expired", VS.EXPIRED, "Verification period ended",
-                           (VS.VERIFIED,))
+            _status_change(
+                db, stype, subject.id, None, "expired", VS.EXPIRED, "Verification period ended", (VS.VERIFIED,)
+            )
             count += 1
     return count
 
 
 def history(db: Session, subject_type: str, subject_id: uuid.UUID) -> list[tuple[VerificationCase, list]]:
-    cases = db.execute(select(VerificationCase).where(VerificationCase.subject_type == subject_type,
-                                                      VerificationCase.subject_id == subject_id)
-                       .order_by(VerificationCase.created_at.desc())).scalars().all()
+    cases = (
+        db.execute(
+            select(VerificationCase)
+            .where(VerificationCase.subject_type == subject_type, VerificationCase.subject_id == subject_id)
+            .order_by(VerificationCase.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
     out = []
     for c in cases:
-        events = db.execute(select(VerificationEvent).where(VerificationEvent.case_id == c.id)
-                            .order_by(VerificationEvent.created_at)).scalars().all()
+        events = (
+            db.execute(
+                select(VerificationEvent)
+                .where(VerificationEvent.case_id == c.id)
+                .order_by(VerificationEvent.created_at)
+            )
+            .scalars()
+            .all()
+        )
         out.append((c, events))
     return out
-
-

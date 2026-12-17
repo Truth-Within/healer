@@ -138,17 +138,36 @@ def _hours(h: dict) -> dict:
 
 
 def serialize(db: Session, f: Facility, admin: bool = False, distance_km: float | None = None):
-    services = db.execute(select(FacilityService).where(FacilityService.facility_id == f.id)
-                          .order_by(FacilityService.name)).scalars().all()
+    services = (
+        db.execute(select(FacilityService).where(FacilityService.facility_id == f.id).order_by(FacilityService.name))
+        .scalars()
+        .all()
+    )
     loc = GeoPoint.from_geography(f.location)
-    data = dict(id=f.id, name=f.name, category=f.category, address=f.address, district=f.district, location=loc,
-                phone=f.phone, email=f.email, operating_hours=f.operating_hours or {}, description=f.description,
-                verification_status=f.verification_status, verified_until=f.verified_until,
-                services=[ServiceOut.model_validate(x) for x in services if admin or x.is_available],
-                distance_km=distance_km)
+    data = dict(
+        id=f.id,
+        name=f.name,
+        category=f.category,
+        address=f.address,
+        district=f.district,
+        location=loc,
+        phone=f.phone,
+        email=f.email,
+        operating_hours=f.operating_hours or {},
+        description=f.description,
+        verification_status=f.verification_status,
+        verified_until=f.verified_until,
+        services=[ServiceOut.model_validate(x) for x in services if admin or x.is_available],
+        distance_km=distance_km,
+    )
     if admin:
-        return FacilityAdminOut(**data, legal_name=f.legal_name, licence_number=f.licence_number,
-                                licensing_body=f.licensing_body, licence_expires_on=f.licence_expires_on)
+        return FacilityAdminOut(
+            **data,
+            legal_name=f.legal_name,
+            licence_number=f.licence_number,
+            licensing_body=f.licensing_body,
+            licence_expires_on=f.licence_expires_on,
+        )
     return FacilityOut(**data)
 
 
@@ -163,12 +182,22 @@ def require_member(db: Session, p: Principal, facility_id: uuid.UUID, admin: boo
 
 @router.post("", response_model=FacilityAdminOut, status_code=201)
 def register_facility(body: FacilityIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    f = Facility(name=body.name, legal_name=body.legal_name, category=body.category,
-                 licence_number=body.licence_number, licensing_body=body.licensing_body,
-                 licence_expires_on=body.licence_expires_on, address=body.address, district=body.district,
-                 location=body.location.wkt() if body.location else None, phone=body.phone,
-                 email=str(body.email) if body.email else None, operating_hours=_hours(body.operating_hours),
-                 description=body.description, created_by_user_id=p.id)
+    f = Facility(
+        name=body.name,
+        legal_name=body.legal_name,
+        category=body.category,
+        licence_number=body.licence_number,
+        licensing_body=body.licensing_body,
+        licence_expires_on=body.licence_expires_on,
+        address=body.address,
+        district=body.district,
+        location=body.location.wkt() if body.location else None,
+        phone=body.phone,
+        email=str(body.email) if body.email else None,
+        operating_hours=_hours(body.operating_hours),
+        description=body.description,
+        created_by_user_id=p.id,
+    )
     db.add(f)
     db.flush()
     db.add(FacilityMember(facility_id=f.id, user_id=p.id, member_role="facility_admin"))
@@ -179,8 +208,15 @@ def register_facility(body: FacilityIn, p: Principal = Depends(get_principal), d
 
 @router.get("/mine", response_model=list[FacilityAdminOut])
 def my_facilities(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    fs = db.execute(select(Facility).join(FacilityMember, FacilityMember.facility_id == Facility.id)
-                    .where(FacilityMember.user_id == p.id)).scalars().all()
+    fs = (
+        db.execute(
+            select(Facility)
+            .join(FacilityMember, FacilityMember.facility_id == Facility.id)
+            .where(FacilityMember.user_id == p.id)
+        )
+        .scalars()
+        .all()
+    )
     return [serialize(db, f, admin=True) for f in fs]
 
 
@@ -198,14 +234,16 @@ def manage_detail(facility_id: uuid.UUID, p: Principal = Depends(get_principal),
 
 
 @router.patch("/{facility_id}", response_model=FacilityAdminOut)
-def update_facility(facility_id: uuid.UUID, body: FacilityUpdate, p: Principal = Depends(get_principal),
-                    db: Session = Depends(get_db)):
+def update_facility(
+    facility_id: uuid.UUID, body: FacilityUpdate, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     f = require_member(db, p, facility_id, admin=True)
     data = body.model_dump(exclude_unset=True)
     licence_fields = {"licence_number", "licensing_body", "licence_expires_on"}
     if f.verification_status == VerificationStatus.VERIFIED and licence_fields & data.keys():
-        raise AppError("Licence details of a verified facility change only through reverification",
-                       code="reverification_required")
+        raise AppError(
+            "Licence details of a verified facility change only through reverification", code="reverification_required"
+        )
     if "location" in data:
         loc = data.pop("location")
         f.location = GeoPoint(**loc).wkt() if loc else None
@@ -219,8 +257,9 @@ def update_facility(facility_id: uuid.UUID, body: FacilityUpdate, p: Principal =
 
 
 @router.post("/{facility_id}/services", response_model=ServiceOut, status_code=201)
-def add_service(facility_id: uuid.UUID, body: ServiceIn, p: Principal = Depends(get_principal),
-                db: Session = Depends(get_db)):
+def add_service(
+    facility_id: uuid.UUID, body: ServiceIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     require_member(db, p, facility_id, admin=True)
     svc = FacilityService(facility_id=facility_id, **body.model_dump())
     db.add(svc)
@@ -229,8 +268,13 @@ def add_service(facility_id: uuid.UUID, body: ServiceIn, p: Principal = Depends(
 
 
 @router.patch("/{facility_id}/services/{service_id}", response_model=ServiceOut)
-def update_service(facility_id: uuid.UUID, service_id: uuid.UUID, body: ServiceIn,
-                   p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+def update_service(
+    facility_id: uuid.UUID,
+    service_id: uuid.UUID,
+    body: ServiceIn,
+    p: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
     require_member(db, p, facility_id, admin=True)
     svc = db.get(FacilityService, service_id)
     if svc is None or svc.facility_id != facility_id:
@@ -241,8 +285,9 @@ def update_service(facility_id: uuid.UUID, service_id: uuid.UUID, body: ServiceI
 
 
 @router.post("/{facility_id}/members", response_model=Ok, status_code=201)
-def add_member(facility_id: uuid.UUID, body: MemberIn, p: Principal = Depends(get_principal),
-               db: Session = Depends(get_db)):
+def add_member(
+    facility_id: uuid.UUID, body: MemberIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     require_member(db, p, facility_id, admin=True)
     user = db.execute(select(User).where(User.email == str(body.email).lower())).scalar_one_or_none()
     if user is None:
@@ -251,45 +296,65 @@ def add_member(facility_id: uuid.UUID, body: MemberIn, p: Principal = Depends(ge
         raise Conflict("Already a member")
     db.add(FacilityMember(facility_id=facility_id, user_id=user.id, member_role=body.member_role))
     grant_role(db, user, Role(body.member_role), p.id)
-    record(db, "facility.member_added", "facility", facility_id, actor_id=p.id,
-           details={"user_id": str(user.id), "role": body.member_role})
+    record(
+        db,
+        "facility.member_added",
+        "facility",
+        facility_id,
+        actor_id=p.id,
+        details={"user_id": str(user.id), "role": body.member_role},
+    )
     return Ok()
 
 
 def _aff_out(db: Session, a: FacilityAffiliation) -> FacilityAffiliationOut:
     f = db.get(Facility, a.facility_id)
     prof = db.get(ProfessionalProfile, a.professional_id)
-    return FacilityAffiliationOut(id=a.id, facility_id=a.facility_id, facility_name=f.name if f else "?",
-                          professional_id=a.professional_id, professional_name=prof.display_name if prof else "?",
-                          position=a.position, facility_confirmed=a.facility_confirmed,
-                          professional_confirmed=a.professional_confirmed, active=a.is_active)
+    return FacilityAffiliationOut(
+        id=a.id,
+        facility_id=a.facility_id,
+        facility_name=f.name if f else "?",
+        professional_id=a.professional_id,
+        professional_name=prof.display_name if prof else "?",
+        position=a.position,
+        facility_confirmed=a.facility_confirmed,
+        professional_confirmed=a.professional_confirmed,
+        active=a.is_active,
+    )
 
 
 @router.post("/{facility_id}/affiliations", response_model=FacilityAffiliationOut, status_code=201)
-def invite_professional(facility_id: uuid.UUID, body: AffiliationIn, p: Principal = Depends(get_principal),
-                        db: Session = Depends(get_db)):
+def invite_professional(
+    facility_id: uuid.UUID, body: AffiliationIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     require_member(db, p, facility_id, admin=True)
     prof = db.get(ProfessionalProfile, body.professional_id)
     if prof is None:
         raise NotFound("Professional not found")
-    existing = db.execute(select(FacilityAffiliation).where(FacilityAffiliation.facility_id == facility_id,
-                                                            FacilityAffiliation.professional_id == prof.id)
-                          ).scalar_one_or_none()
+    existing = db.execute(
+        select(FacilityAffiliation).where(
+            FacilityAffiliation.facility_id == facility_id, FacilityAffiliation.professional_id == prof.id
+        )
+    ).scalar_one_or_none()
     if existing and existing.ended_at is None:
         raise Conflict("Affiliation already exists")
     a = existing or FacilityAffiliation(facility_id=facility_id, professional_id=prof.id)
     a.facility_confirmed, a.professional_confirmed, a.ended_at, a.position = True, False, None, body.position
     db.add(a)
     db.flush()
-    notify(db, prof.user_id, "affiliation.invited", "Facility affiliation request",
-           "A facility has asked to list you as an affiliated professional. Review it in your dashboard.",
-           {"affiliation_id": str(a.id)})
+    notify(
+        db,
+        prof.user_id,
+        "affiliation.invited",
+        "Facility affiliation request",
+        "A facility has asked to list you as an affiliated professional. Review it in your dashboard.",
+        {"affiliation_id": str(a.id)},
+    )
     return _aff_out(db, a)
 
 
 @router.get("/{facility_id}/affiliations", response_model=list[FacilityAffiliationOut])
-def facility_affiliations(facility_id: uuid.UUID, p: Principal = Depends(get_principal),
-                          db: Session = Depends(get_db)):
+def facility_affiliations(facility_id: uuid.UUID, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     require_member(db, p, facility_id)
     rows = db.execute(select(FacilityAffiliation).where(FacilityAffiliation.facility_id == facility_id)).scalars()
     return [_aff_out(db, a) for a in rows]
@@ -303,8 +368,12 @@ def my_affiliations(p: Principal = Depends(require_roles(Role.PROFESSIONAL)), db
 
 
 @router.post("/affiliations/{affiliation_id}/{decision}", response_model=FacilityAffiliationOut, tags=["professionals"])
-def respond_affiliation(affiliation_id: uuid.UUID, decision: str,
-                        p: Principal = Depends(require_roles(Role.PROFESSIONAL)), db: Session = Depends(get_db)):
+def respond_affiliation(
+    affiliation_id: uuid.UUID,
+    decision: str,
+    p: Principal = Depends(require_roles(Role.PROFESSIONAL)),
+    db: Session = Depends(get_db),
+):
     if decision not in ("accept", "end"):
         raise NotFound("Unknown action")
     prof = require_own_profile(db, p.id)

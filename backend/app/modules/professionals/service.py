@@ -9,26 +9,63 @@ from app.core.errors import AppError, Forbidden, NotFound
 from app.modules.professionals.models import ProfessionalProfile, Regulator
 
 PROFESSIONAL_CATEGORIES = {
-    "medical_doctor", "dentist", "nurse", "midwife", "clinical_officer", "laboratory_professional",
-    "radiographer", "physiotherapist", "occupational_therapist", "anaesthetic_officer", "optometrist",
+    "medical_doctor",
+    "dentist",
+    "nurse",
+    "midwife",
+    "clinical_officer",
+    "laboratory_professional",
+    "radiographer",
+    "physiotherapist",
+    "occupational_therapist",
+    "anaesthetic_officer",
+    "optometrist",
     "pharmacist",
 }
 # Categories whose regulator mapping is not yet confirmed cannot be verified (see regulatory research).
 VERIFICATION_DISABLED_CATEGORIES = {"pharmacist"}
 
 CATEGORY_LABELS = {
-    "medical_doctor": "Medical doctor", "dentist": "Dentist", "nurse": "Nurse", "midwife": "Midwife",
-    "clinical_officer": "Clinical officer", "laboratory_professional": "Laboratory professional",
-    "radiographer": "Radiographer", "physiotherapist": "Physiotherapist",
-    "occupational_therapist": "Occupational therapist", "anaesthetic_officer": "Anaesthetic officer",
-    "optometrist": "Optometrist", "pharmacist": "Pharmacist",
+    "medical_doctor": "Medical doctor",
+    "dentist": "Dentist",
+    "nurse": "Nurse",
+    "midwife": "Midwife",
+    "clinical_officer": "Clinical officer",
+    "laboratory_professional": "Laboratory professional",
+    "radiographer": "Radiographer",
+    "physiotherapist": "Physiotherapist",
+    "occupational_therapist": "Occupational therapist",
+    "anaesthetic_officer": "Anaesthetic officer",
+    "optometrist": "Optometrist",
+    "pharmacist": "Pharmacist",
 }
 
 SPECIALTIES = {
-    "general_practice", "family_medicine", "internal_medicine", "paediatrics", "obstetrics_gynaecology",
-    "general_surgery", "orthopaedics", "ophthalmology", "ent", "dermatology", "psychiatry", "cardiology",
-    "neurology", "urology", "oncology", "dentistry", "orthodontics", "physiotherapy", "nursing_care",
-    "midwifery", "laboratory_diagnostics", "radiology", "optometry", "nutrition", "public_health",
+    "general_practice",
+    "family_medicine",
+    "internal_medicine",
+    "paediatrics",
+    "obstetrics_gynaecology",
+    "general_surgery",
+    "orthopaedics",
+    "ophthalmology",
+    "ent",
+    "dermatology",
+    "psychiatry",
+    "cardiology",
+    "neurology",
+    "urology",
+    "oncology",
+    "dentistry",
+    "orthodontics",
+    "physiotherapy",
+    "nursing_care",
+    "midwifery",
+    "laboratory_diagnostics",
+    "radiology",
+    "optometry",
+    "nutrition",
+    "public_health",
 }
 
 

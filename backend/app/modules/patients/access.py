@@ -40,8 +40,15 @@ def assert_can_act_for_patient(db: Session, user: User, patient_id: uuid.UUID, s
     if patient is None:
         raise NotFound("Patient not found")
     if patient_id not in accessible_patient_ids(db, user.id, scope):
-        record_denied(session_factory(), action="patient_access", resource_type="patient", resource_id=patient_id,
-                      actor_id=user.id, patient_id=patient_id, details={"scope": scope})
+        record_denied(
+            session_factory(),
+            action="patient_access",
+            resource_type="patient",
+            resource_id=patient_id,
+            actor_id=user.id,
+            patient_id=patient_id,
+            details={"scope": scope},
+        )
         raise Forbidden("You are not authorised to act for this patient")
     return patient
 
@@ -61,14 +68,15 @@ def has_active_consent(
         or_(ConsentRecord.expires_at.is_(None), ConsentRecord.expires_at > now),
         scope == any_(ConsentRecord.scopes),
     )
-    q = q.where(ConsentRecord.grantee_id.is_(None)) if grantee_id is None else q.where(
-        ConsentRecord.grantee_id == grantee_id)
+    q = (
+        q.where(ConsentRecord.grantee_id.is_(None))
+        if grantee_id is None
+        else q.where(ConsentRecord.grantee_id == grantee_id)
+    )
     return db.execute(q.limit(1)).first() is not None
 
 
-def assert_professional_consent(
-    db: Session, user: User, patient_id: uuid.UUID, scope: str
-) -> ProfessionalProfile:
+def assert_professional_consent(db: Session, user: User, patient_id: uuid.UUID, scope: str) -> ProfessionalProfile:
     prof = professional_for_user(db, user.id)
     allowed = (
         prof is not None
@@ -76,8 +84,15 @@ def assert_professional_consent(
         and has_active_consent(db, patient_id, "professional", prof.id, scope)
     )
     if not allowed:
-        record_denied(session_factory(), action="professional_patient_access", resource_type="patient",
-                      resource_id=patient_id, actor_id=user.id, patient_id=patient_id, details={"scope": scope})
+        record_denied(
+            session_factory(),
+            action="professional_patient_access",
+            resource_type="patient",
+            resource_id=patient_id,
+            actor_id=user.id,
+            patient_id=patient_id,
+            details={"scope": scope},
+        )
         raise Forbidden("Patient consent is required for this information")
     assert prof is not None
     return prof

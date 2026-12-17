@@ -62,12 +62,16 @@ class PaymentOut(ORMModel):
 
 
 @router.post("", response_model=PaymentOut, status_code=201)
-def create_payment(body: PaymentIn, idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8,
-                                                                  max_length=80),
-                   p: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> Payment:
+def create_payment(
+    body: PaymentIn,
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=80),
+    p: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+) -> Payment:
     enforce(f"pay:{p.id}", 20, 3600)
-    existing = db.execute(select(Payment).where(Payment.payer_user_id == p.id,
-                                                Payment.idempotency_key == idempotency_key)).scalar_one_or_none()
+    existing = db.execute(
+        select(Payment).where(Payment.payer_user_id == p.id, Payment.idempotency_key == idempotency_key)
+    ).scalar_one_or_none()
     if existing:
         if existing.appointment_id != body.appointment_id:
             raise Conflict("Idempotency key was already used for a different payment", code="idempotency_mismatch")
@@ -79,27 +83,48 @@ def create_payment(body: PaymentIn, idempotency_key: str = Header(..., alias="Id
         raise AppError("This appointment can no longer be paid for", code="invalid_state")
     if not appt.fee_amount:
         raise AppError("This appointment has no listed fee", code="no_fee")
-    paid = db.execute(select(Payment.id).where(Payment.appointment_id == appt.id,
-                                               Payment.status.in_(["pending", "succeeded"]))).first()
+    paid = db.execute(
+        select(Payment.id).where(Payment.appointment_id == appt.id, Payment.status.in_(["pending", "succeeded"]))
+    ).first()
     if paid:
         raise Conflict("A payment for this appointment is already in progress or complete", code="already_paid")
     provider = get_provider(body.method)
     charge = provider.create_charge(appt.fee_amount, appt.fee_currency, body.payer_phone, idempotency_key)
-    pay = Payment(appointment_id=appt.id, payer_user_id=p.id, amount=appt.fee_amount, currency=appt.fee_currency,
-                  method=body.method, provider=provider.name, environment=provider.environment,
-                  status=charge.status, provider_reference=charge.provider_reference,
-                  idempotency_key=idempotency_key, payer_phone=body.payer_phone)
+    pay = Payment(
+        appointment_id=appt.id,
+        payer_user_id=p.id,
+        amount=appt.fee_amount,
+        currency=appt.fee_currency,
+        method=body.method,
+        provider=provider.name,
+        environment=provider.environment,
+        status=charge.status,
+        provider_reference=charge.provider_reference,
+        idempotency_key=idempotency_key,
+        payer_phone=body.payer_phone,
+    )
     db.add(pay)
     db.flush()
-    record(db, "payment.initiated", "payment", pay.id, actor_id=p.id, patient_id=appt.patient_id,
-           details={"provider": provider.name, "environment": provider.environment, "amount": pay.amount}, ip=p.ip)
+    record(
+        db,
+        "payment.initiated",
+        "payment",
+        pay.id,
+        actor_id=p.id,
+        patient_id=appt.patient_id,
+        details={"provider": provider.name, "environment": provider.environment, "amount": pay.amount},
+        ip=p.ip,
+    )
     return pay
 
 
 @router.get("", response_model=list[PaymentOut])
 def my_payments(p: Principal = Depends(get_principal), db: Session = Depends(get_db)) -> list[Payment]:
-    return list(db.execute(select(Payment).where(Payment.payer_user_id == p.id)
-                           .order_by(Payment.created_at.desc()).limit(100)).scalars())
+    return list(
+        db.execute(
+            select(Payment).where(Payment.payer_user_id == p.id).order_by(Payment.created_at.desc()).limit(100)
+        ).scalars()
+    )
 
 
 def _own_payment(db: Session, p: Principal, payment_id: uuid.UUID) -> Payment:
@@ -126,13 +151,21 @@ def process_event(db: Session, provider_name: str, payload: dict, signature_vali
     status = payload.get("status")
     if not event_id or not ref:
         raise AppError("Malformed event", code="malformed_event")
-    pay = db.execute(select(Payment).where(Payment.provider == provider_name, Payment.provider_reference == ref)
-                     .with_for_update()).scalar_one_or_none()
+    pay = db.execute(
+        select(Payment).where(Payment.provider == provider_name, Payment.provider_reference == ref).with_for_update()
+    ).scalar_one_or_none()
     try:
         with db.begin_nested():
-            db.add(PaymentEvent(payment_id=pay.id if pay else None, provider=provider_name,
-                                provider_event_id=event_id, event_type=str(status)[:40],
-                                signature_valid=signature_valid, payload=payload))
+            db.add(
+                PaymentEvent(
+                    payment_id=pay.id if pay else None,
+                    provider=provider_name,
+                    provider_event_id=event_id,
+                    event_type=str(status)[:40],
+                    signature_valid=signature_valid,
+                    payload=payload,
+                )
+            )
     except IntegrityError:
         return "duplicate"
     if pay is None or status not in FINAL or pay.status != "pending":
@@ -141,28 +174,46 @@ def process_event(db: Session, provider_name: str, payload: dict, signature_vali
     pay.failure_reason = (payload.get("reason") or None) if status != "succeeded" else None
     record(db, f"payment.{status}", "payment", pay.id, actor_type="system", details={"event_id": event_id})
     if status == "succeeded":
-        msg = ("Your payment was received. Payment does not confirm the appointment; the professional still needs "
-               "to accept it if they have not already.")
+        msg = (
+            "Your payment was received. Payment does not confirm the appointment; the professional still needs "
+            "to accept it if they have not already."
+        )
         if pay.environment == "sandbox":
             msg = "SANDBOX TEST: no real money moved. " + msg
         notify(db, pay.payer_user_id, "payment.succeeded", "Payment received", msg, {"payment_id": str(pay.id)})
     else:
-        notify(db, pay.payer_user_id, "payment.failed", "Payment not completed",
-               "Your payment did not go through. You have not been charged by HEALER.", {"payment_id": str(pay.id)})
+        notify(
+            db,
+            pay.payer_user_id,
+            "payment.failed",
+            "Payment not completed",
+            "Your payment did not go through. You have not been charged by HEALER.",
+            {"payment_id": str(pay.id)},
+        )
     return "applied"
 
 
 @router.post("/webhooks/{provider_name}")
-async def webhook(provider_name: str, request: Request,
-                  x_healer_signature: str | None = Header(None, alias="X-Healer-Signature"),
-                  db: Session = Depends(get_db)) -> dict:
+async def webhook(
+    provider_name: str,
+    request: Request,
+    x_healer_signature: str | None = Header(None, alias="X-Healer-Signature"),
+    db: Session = Depends(get_db),
+) -> dict:
     body = await request.body()
     provider = get_provider(provider_name)
     if not provider.verify_webhook(body, x_healer_signature):
         s = session_factory()()
         try:
-            s.add(PaymentEvent(provider=provider_name, provider_event_id=f"rejected-{secrets.token_hex(8)}",
-                               event_type="invalid_signature", signature_valid=False, payload={}))
+            s.add(
+                PaymentEvent(
+                    provider=provider_name,
+                    provider_event_id=f"rejected-{secrets.token_hex(8)}",
+                    event_type="invalid_signature",
+                    signature_valid=False,
+                    payload={},
+                )
+            )
             s.commit()
         finally:
             s.close()
@@ -179,16 +230,21 @@ class SimulateIn(BaseModel):
 
 
 @router.post("/{payment_id}/sandbox/simulate")
-def simulate_sandbox(payment_id: uuid.UUID, body: SimulateIn, p: Principal = Depends(get_principal),
-                     db: Session = Depends(get_db)) -> dict:
+def simulate_sandbox(
+    payment_id: uuid.UUID, body: SimulateIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+) -> dict:
     """Development helper: emit a correctly signed sandbox webhook. Unavailable in production."""
     if get_settings().environment == "production":
         raise NotFound("Not found")
     pay = _own_payment(db, p, payment_id)
     if pay.environment != "sandbox":
         raise AppError("Only sandbox payments can be simulated", code="not_sandbox")
-    payload = {"event_id": f"evt_{secrets.token_hex(8)}", "provider_reference": pay.provider_reference,
-               "status": body.outcome, "reason": "Simulated failure" if body.outcome == "failed" else None}
+    payload = {
+        "event_id": f"evt_{secrets.token_hex(8)}",
+        "provider_reference": pay.provider_reference,
+        "status": body.outcome,
+        "reason": "Simulated failure" if body.outcome == "failed" else None,
+    }
     raw = json.dumps(payload).encode()
     sig = hmac_sha256_hex(get_settings().sandbox_webhook_secret, raw)
     assert get_provider("sandbox").verify_webhook(raw, sig)
@@ -196,6 +252,7 @@ def simulate_sandbox(payment_id: uuid.UUID, body: SimulateIn, p: Principal = Dep
 
 
 # --- refunds ----------------------------------------------------------------------------------------------
+
 
 class RefundIn(BaseModel):
     amount: int = Field(gt=0)
@@ -212,8 +269,9 @@ class RefundOut(ORMModel):
 
 
 @router.post("/{payment_id}/refunds", response_model=RefundOut, status_code=201)
-def request_refund(payment_id: uuid.UUID, body: RefundIn, p: Principal = Depends(get_principal),
-                   db: Session = Depends(get_db)) -> Refund:
+def request_refund(
+    payment_id: uuid.UUID, body: RefundIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+) -> Refund:
     pay = _own_payment(db, p, payment_id)
     if pay.status not in ("succeeded", "partially_refunded"):
         raise AppError("Only completed payments can be refunded", code="invalid_state")
@@ -231,8 +289,12 @@ class RefundDecision(BaseModel):
 
 
 @ops_router.post("/refunds/{refund_id}/decide", response_model=RefundOut)
-def decide_refund(refund_id: uuid.UUID, body: RefundDecision, p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
-                  db: Session = Depends(get_db)) -> Refund:
+def decide_refund(
+    refund_id: uuid.UUID,
+    body: RefundDecision,
+    p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
+    db: Session = Depends(get_db),
+) -> Refund:
     r = db.get(Refund, refund_id, with_for_update=True)
     if r is None:
         raise NotFound("Refund not found")
@@ -250,30 +312,46 @@ def decide_refund(refund_id: uuid.UUID, body: RefundDecision, p: Principal = Dep
         r.status = "processed"
         pay.refunded_amount += r.amount
         pay.status = "refunded" if pay.refunded_amount >= pay.amount else "partially_refunded"
-        notify(db, pay.payer_user_id, "payment.refunded", "Refund processed",
-               ("SANDBOX TEST: no real money moved. " if pay.environment == "sandbox" else "") +
-               f"A refund of {pay.currency} {r.amount:,} was processed.", {"payment_id": str(pay.id)})
+        notify(
+            db,
+            pay.payer_user_id,
+            "payment.refunded",
+            "Refund processed",
+            ("SANDBOX TEST: no real money moved. " if pay.environment == "sandbox" else "")
+            + f"A refund of {pay.currency} {r.amount:,} was processed.",
+            {"payment_id": str(pay.id)},
+        )
     record(db, f"payment.refund_{r.status}", "refund", r.id, actor_id=p.id, details={"amount": r.amount})
     return r
 
 
 @ops_router.get("/refunds", response_model=list[RefundOut])
-def list_refunds(status: str = "requested", _: Principal = Depends(require_roles(*OPS)),
-                 db: Session = Depends(get_db)) -> list[Refund]:
+def list_refunds(
+    status: str = "requested", _: Principal = Depends(require_roles(*OPS)), db: Session = Depends(get_db)
+) -> list[Refund]:
     return list(db.execute(select(Refund).where(Refund.status == status).order_by(Refund.created_at)).scalars())
 
 
 @ops_router.get("/reconciliation")
-def reconciliation(stale_minutes: int = Query(30, ge=5, le=1440), _: Principal = Depends(require_roles(*OPS)),
-                   db: Session = Depends(get_db)) -> dict:
+def reconciliation(
+    stale_minutes: int = Query(30, ge=5, le=1440),
+    _: Principal = Depends(require_roles(*OPS)),
+    db: Session = Depends(get_db),
+) -> dict:
     """Payments needing attention: stuck pending, completed but unreconciled, and invalid webhook attempts."""
     cutoff = utcnow() - timedelta(minutes=stale_minutes)
     stale = db.execute(select(Payment).where(Payment.status == "pending", Payment.created_at < cutoff)).scalars()
-    unreconciled = db.execute(select(Payment).where(Payment.status.in_(["succeeded", "refunded",
-                                                                        "partially_refunded"]),
-                                                    Payment.reconciled_at.is_(None))).scalars()
-    invalid = db.execute(select(PaymentEvent).where(PaymentEvent.signature_valid.is_(False))
-                         .order_by(PaymentEvent.received_at.desc()).limit(50)).scalars()
+    unreconciled = db.execute(
+        select(Payment).where(
+            Payment.status.in_(["succeeded", "refunded", "partially_refunded"]), Payment.reconciled_at.is_(None)
+        )
+    ).scalars()
+    invalid = db.execute(
+        select(PaymentEvent)
+        .where(PaymentEvent.signature_valid.is_(False))
+        .order_by(PaymentEvent.received_at.desc())
+        .limit(50)
+    ).scalars()
     return {
         "stale_pending": [PaymentOut.model_validate(x).model_dump(mode="json") for x in stale],
         "unreconciled": [PaymentOut.model_validate(x).model_dump(mode="json") for x in unreconciled],
@@ -282,8 +360,9 @@ def reconciliation(stale_minutes: int = Query(30, ge=5, le=1440), _: Principal =
 
 
 @ops_router.post("/{payment_id}/reconcile", response_model=PaymentOut)
-def mark_reconciled(payment_id: uuid.UUID, p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
-                    db: Session = Depends(get_db)) -> Payment:
+def mark_reconciled(
+    payment_id: uuid.UUID, p: Principal = Depends(require_roles(Role.OPS_ADMIN)), db: Session = Depends(get_db)
+) -> Payment:
     pay = db.get(Payment, payment_id)
     if pay is None:
         raise NotFound("Payment not found")

@@ -32,7 +32,9 @@ class AppointmentStatus(enum.StrEnum):
 
 
 ACTIVE_APPOINTMENT_STATUSES = (
-    AppointmentStatus.REQUESTED, AppointmentStatus.CHANGE_PROPOSED, AppointmentStatus.CONFIRMED,
+    AppointmentStatus.REQUESTED,
+    AppointmentStatus.CHANGE_PROPOSED,
+    AppointmentStatus.CONFIRMED,
 )
 
 
@@ -60,8 +62,12 @@ class Appointment(UUIDPk, Timestamped, Base):
         check_in("status", [s.value for s in AppointmentStatus]),
         check_in("consultation_type", ["in_person", "video", "audio", "home_visit", "facility"]),
         # Database-level double-booking guard: one active appointment per slot.
-        Index("uq_appointment_active_slot", "slot_id", unique=True,
-              postgresql_where=text("status IN ('requested','change_proposed','confirmed')")),
+        Index(
+            "uq_appointment_active_slot",
+            "slot_id",
+            unique=True,
+            postgresql_where=text("status IN ('requested','change_proposed','confirmed')"),
+        ),
         Index("uq_appointment_idempotency", "booked_by_user_id", "idempotency_key", unique=True),
         Index("ix_appointments_patient", "patient_id", "created_at"),
         Index("ix_appointments_professional", "professional_id", "status"),

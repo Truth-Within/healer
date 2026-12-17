@@ -74,13 +74,22 @@ def open_ticket(body: TicketIn, p: Principal = Depends(get_principal), db: Sessi
 
 @router.get("/support/tickets", response_model=list[TicketOut])
 def my_tickets(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    return list(db.execute(select(SupportTicket).where(SupportTicket.user_id == p.id)
-                           .order_by(SupportTicket.created_at.desc())).scalars())
+    return list(
+        db.execute(
+            select(SupportTicket).where(SupportTicket.user_id == p.id).order_by(SupportTicket.created_at.desc())
+        ).scalars()
+    )
 
 
 @router.get("/ops/support/tickets", response_model=Page[TicketOut])
-def ops_tickets(status: str | None = "open", category: str | None = None, limit: int = Query(50, le=200),
-                offset: int = 0, _: Principal = Depends(require_roles(*SUPPORT)), db: Session = Depends(get_db)):
+def ops_tickets(
+    status: str | None = "open",
+    category: str | None = None,
+    limit: int = Query(50, le=200),
+    offset: int = 0,
+    _: Principal = Depends(require_roles(*SUPPORT)),
+    db: Session = Depends(get_db),
+):
     q = select(SupportTicket)
     if status:
         q = q.where(SupportTicket.status == status)
@@ -98,8 +107,12 @@ class TicketUpdate(BaseModel):
 
 
 @router.patch("/ops/support/tickets/{ticket_id}", response_model=TicketOut)
-def update_ticket(ticket_id: uuid.UUID, body: TicketUpdate, p: Principal = Depends(require_roles(*SUPPORT)),
-                  db: Session = Depends(get_db)):
+def update_ticket(
+    ticket_id: uuid.UUID,
+    body: TicketUpdate,
+    p: Principal = Depends(require_roles(*SUPPORT)),
+    db: Session = Depends(get_db),
+):
     t = db.get(SupportTicket, ticket_id, with_for_update=True)
     if t is None:
         raise NotFound("Ticket not found")
@@ -111,9 +124,14 @@ def update_ticket(ticket_id: uuid.UUID, body: TicketUpdate, p: Principal = Depen
         if body.status == "resolved" and not (t.resolution or "").strip():
             raise AppError("Add a resolution before resolving", code="resolution_required")
         t.status = body.status
-        notify(db, t.user_id, "support.ticket_updated", "Support request updated",
-               f"Your request \"{t.subject[:60]}\" is now {body.status.replace('_', ' ')}.",
-               {"ticket_id": str(t.id)})
+        notify(
+            db,
+            t.user_id,
+            "support.ticket_updated",
+            "Support request updated",
+            f'Your request "{t.subject[:60]}" is now {body.status.replace("_", " ")}.',
+            {"ticket_id": str(t.id)},
+        )
     record(db, "support.ticket_updated", "support_ticket", t.id, actor_id=p.id, details={"status": t.status})
     return t
 
@@ -156,14 +174,21 @@ def report_incident(body: IncidentIn, p: Principal = Depends(require_roles(*ANY_
     inc = Incident(**body.model_dump(), reported_by_user_id=p.id)
     db.add(inc)
     db.flush()
-    record(db, "ops.incident_reported", "incident", inc.id, actor_id=p.id,
-           details={"kind": inc.kind, "severity": inc.severity})
+    record(
+        db,
+        "ops.incident_reported",
+        "incident",
+        inc.id,
+        actor_id=p.id,
+        details={"kind": inc.kind, "severity": inc.severity},
+    )
     return inc
 
 
 @router.get("/ops/incidents", response_model=list[IncidentOut])
-def list_incidents(status: str | None = None, _: Principal = Depends(require_roles(*ANY_OPS)),
-                   db: Session = Depends(get_db)):
+def list_incidents(
+    status: str | None = None, _: Principal = Depends(require_roles(*ANY_OPS)), db: Session = Depends(get_db)
+):
     q = select(Incident)
     if status:
         q = q.where(Incident.status == status)
@@ -171,8 +196,12 @@ def list_incidents(status: str | None = None, _: Principal = Depends(require_rol
 
 
 @router.patch("/ops/incidents/{incident_id}", response_model=IncidentOut)
-def update_incident(incident_id: uuid.UUID, body: IncidentUpdate, p: Principal = Depends(require_roles(*ANY_OPS)),
-                    db: Session = Depends(get_db)):
+def update_incident(
+    incident_id: uuid.UUID,
+    body: IncidentUpdate,
+    p: Principal = Depends(require_roles(*ANY_OPS)),
+    db: Session = Depends(get_db),
+):
     inc = db.get(Incident, incident_id, with_for_update=True)
     if inc is None:
         raise NotFound("Incident not found")
@@ -188,8 +217,14 @@ def update_incident(incident_id: uuid.UUID, body: IncidentUpdate, p: Principal =
         inc.status = body.status
         if body.status == "resolved":
             inc.resolved_at = utcnow()
-    record(db, "ops.incident_updated", "incident", inc.id, actor_id=p.id,
-           details={"status": inc.status, "severity": inc.severity})
+    record(
+        db,
+        "ops.incident_updated",
+        "incident",
+        inc.id,
+        actor_id=p.id,
+        details={"status": inc.status, "severity": inc.severity},
+    )
     return inc
 
 
@@ -211,10 +246,16 @@ class AuditOut(ORMModel):
 
 
 @router.get("/ops/audit", response_model=list[AuditOut])
-def search_audit(actor_user_id: uuid.UUID | None = None, patient_id: uuid.UUID | None = None,
-                 action: str | None = None, outcome: str | None = None, since: datetime | None = None,
-                 limit: int = Query(100, le=500), p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
-                 db: Session = Depends(get_db)):
+def search_audit(
+    actor_user_id: uuid.UUID | None = None,
+    patient_id: uuid.UUID | None = None,
+    action: str | None = None,
+    outcome: str | None = None,
+    since: datetime | None = None,
+    limit: int = Query(100, le=500),
+    p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
+    db: Session = Depends(get_db),
+):
     q = select(AuditEvent)
     if actor_user_id:
         q = q.where(AuditEvent.actor_user_id == actor_user_id)
@@ -228,8 +269,14 @@ def search_audit(actor_user_id: uuid.UUID | None = None, patient_id: uuid.UUID |
         q = q.where(AuditEvent.occurred_at >= since)
     rows = list(db.execute(q.order_by(AuditEvent.id.desc()).limit(limit)).scalars())
     # Searching the audit log is itself audited.
-    record(db, "ops.audit_searched", "audit", None, actor_id=p.id,
-           details={"patient_id": str(patient_id) if patient_id else None, "action": action})
+    record(
+        db,
+        "ops.audit_searched",
+        "audit",
+        None,
+        actor_id=p.id,
+        details={"patient_id": str(patient_id) if patient_id else None, "action": action},
+    )
     return rows
 
 
@@ -237,24 +284,32 @@ def search_audit(actor_user_id: uuid.UUID | None = None, patient_id: uuid.UUID |
 
 
 @router.get("/ops/analytics/overview")
-def overview(days: int = Query(30, ge=1, le=365), _: Principal = Depends(require_roles(*ANY_OPS)),
-             db: Session = Depends(get_db)) -> dict:
+def overview(
+    days: int = Query(30, ge=1, le=365), _: Principal = Depends(require_roles(*ANY_OPS)), db: Session = Depends(get_db)
+) -> dict:
     since = utcnow() - timedelta(days=days)
 
     def by(col, model, *where):
-        return {k: v for k, v in db.execute(select(col, func.count()).select_from(model).where(*where)
-                                            .group_by(col)).all()}
+        return {
+            k: v for k, v in db.execute(select(col, func.count()).select_from(model).where(*where).group_by(col)).all()
+        }
 
     return {
         "since": since.isoformat(),
         "users_new": db.execute(select(func.count()).select_from(User).where(User.created_at >= since)).scalar_one(),
         "professionals_by_status": by(ProfessionalProfile.verification_status, ProfessionalProfile),
         "facilities_by_status": by(Facility.verification_status, Facility),
-        "verification_queue": by(VerificationCase.status, VerificationCase,
-                                 VerificationCase.status.in_(["submitted", "pending_review", "info_required"])),
+        "verification_queue": by(
+            VerificationCase.status,
+            VerificationCase,
+            VerificationCase.status.in_(["submitted", "pending_review", "info_required"]),
+        ),
         "appointments_by_status": by(Appointment.status, Appointment, Appointment.created_at >= since),
-        "appointments_via_ai": db.execute(select(func.count()).select_from(Appointment).where(
-            Appointment.created_at >= since, Appointment.created_via == "ai_assistant")).scalar_one(),
+        "appointments_via_ai": db.execute(
+            select(func.count())
+            .select_from(Appointment)
+            .where(Appointment.created_at >= since, Appointment.created_via == "ai_assistant")
+        ).scalar_one(),
         "payments_by_status": by(Payment.status, Payment, Payment.created_at >= since),
         "open_tickets": by(SupportTicket.category, SupportTicket, SupportTicket.status.in_(["open", "in_progress"])),
         "open_incidents": by(Incident.severity, Incident, Incident.status.in_(["open", "investigating"])),
@@ -275,16 +330,27 @@ class UserSummary(ORMModel):
 
 
 def _summary(u: User) -> UserSummary:
-    return UserSummary(id=u.id, full_name=u.full_name, email=u.email, phone=u.phone, status=u.status,
-                       created_at=u.created_at, roles=sorted(r.role for r in u.roles))
+    return UserSummary(
+        id=u.id,
+        full_name=u.full_name,
+        email=u.email,
+        phone=u.phone,
+        status=u.status,
+        created_at=u.created_at,
+        roles=sorted(r.role for r in u.roles),
+    )
 
 
 @router.get("/ops/users", response_model=list[UserSummary])
-def find_users(q: str = Query(min_length=3, max_length=100), p: Principal = Depends(require_roles(*SUPPORT)),
-               db: Session = Depends(get_db)):
+def find_users(
+    q: str = Query(min_length=3, max_length=100),
+    p: Principal = Depends(require_roles(*SUPPORT)),
+    db: Session = Depends(get_db),
+):
     like = f"%{q}%"
-    rows = db.execute(select(User).where((User.email.ilike(like)) | (User.phone.ilike(like)) |
-                                         (User.full_name.ilike(like))).limit(25)).scalars()
+    rows = db.execute(
+        select(User).where((User.email.ilike(like)) | (User.phone.ilike(like)) | (User.full_name.ilike(like))).limit(25)
+    ).scalars()
     record(db, "ops.user_search", "user", None, actor_id=p.id)
     return [_summary(u) for u in rows]
 
@@ -295,14 +361,19 @@ class RoleChange(BaseModel):
 
 
 @router.post("/ops/users/{user_id}/roles", response_model=UserSummary)
-def change_role(user_id: uuid.UUID, body: RoleChange, p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
-                db: Session = Depends(get_db)):
+def change_role(
+    user_id: uuid.UUID,
+    body: RoleChange,
+    p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
+    db: Session = Depends(get_db),
+):
     u = db.get(User, user_id)
     if u is None:
         raise NotFound("User not found")
     if body.role not in OPS_ROLES:
-        raise AppError("Only operations roles are managed here; other roles follow account workflows",
-                       code="role_not_managed")
+        raise AppError(
+            "Only operations roles are managed here; other roles follow account workflows", code="role_not_managed"
+        )
     if body.action == "grant":
         grant_role(db, u, body.role, p.id)
     else:
@@ -325,8 +396,12 @@ class StatusChange(BaseModel):
 
 
 @router.post("/ops/users/{user_id}/status", response_model=UserSummary)
-def change_status(user_id: uuid.UUID, body: StatusChange, p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
-                  db: Session = Depends(get_db)):
+def change_status(
+    user_id: uuid.UUID,
+    body: StatusChange,
+    p: Principal = Depends(require_roles(Role.OPS_ADMIN)),
+    db: Session = Depends(get_db),
+):
     u = db.get(User, user_id)
     if u is None:
         raise NotFound("User not found")
@@ -337,5 +412,3 @@ def change_status(user_id: uuid.UUID, body: StatusChange, p: Principal = Depends
         revoke_all_sessions(db, u.id)
     record(db, f"identity.user_{body.status}", "user", u.id, actor_id=p.id, details={"reason": body.reason})
     return _summary(u)
-
-

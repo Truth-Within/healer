@@ -23,10 +23,11 @@ from app.core.config import get_settings
 
 log = logging.getLogger("healer.ai")
 
-REFUSAL_TEXT = ("I can't help with that request. I can help you find verified care, manage appointments or read "
-                "general health information.")
-LOOP_LIMIT_TEXT = ("I wasn't able to finish that. Please try rephrasing, or use the search and booking screens "
-                   "directly.")
+REFUSAL_TEXT = (
+    "I can't help with that request. I can help you find verified care, manage appointments or read "
+    "general health information."
+)
+LOOP_LIMIT_TEXT = "I wasn't able to finish that. Please try rephrasing, or use the search and booking screens directly."
 
 _REGISTRY: dict[str, Provider] = {}
 
@@ -73,8 +74,14 @@ class TurnOutcome:
     attempts: list[dict[str, Any]] = field(default_factory=list)
 
 
-def _attempt(provider: Provider, env: tools.ToolEnv, system: str, transcript: list[dict[str, Any]],
-             ctx: TurnContext, usage: list[AIUsage]) -> TurnOutcome:
+def _attempt(
+    provider: Provider,
+    env: tools.ToolEnv,
+    system: str,
+    transcript: list[dict[str, Any]],
+    ctx: TurnContext,
+    usage: list[AIUsage],
+) -> TurnOutcome:
     specs = tools.specs()
     calls = 0
     for _ in range(get_settings().ai_max_tool_iterations):
@@ -82,22 +89,38 @@ def _attempt(provider: Provider, env: tools.ToolEnv, system: str, transcript: li
         try:
             comp = provider.complete(system, transcript, specs, ctx)
         except ProviderError as exc:
-            usage.append(AIUsage(conversation_id=env.conversation.id, user_id=env.user.id, provider=provider.name,
-                                 model="", latency_ms=int((time.monotonic() - t0) * 1000), outcome="error",
-                                 error=str(exc)[:300]))
+            usage.append(
+                AIUsage(
+                    conversation_id=env.conversation.id,
+                    user_id=env.user.id,
+                    provider=provider.name,
+                    model="",
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    outcome="error",
+                    error=str(exc)[:300],
+                )
+            )
             raise
-        usage.append(AIUsage(conversation_id=env.conversation.id, user_id=env.user.id, provider=provider.name,
-                             model=comp.model or provider.name, input_tokens=comp.input_tokens,
-                             output_tokens=comp.output_tokens,
-                             cost_usd_micros=cost_micros(comp.model, comp.input_tokens, comp.output_tokens),
-                             latency_ms=int((time.monotonic() - t0) * 1000),
-                             outcome="refusal" if comp.refused else "ok"))
+        usage.append(
+            AIUsage(
+                conversation_id=env.conversation.id,
+                user_id=env.user.id,
+                provider=provider.name,
+                model=comp.model or provider.name,
+                input_tokens=comp.input_tokens,
+                output_tokens=comp.output_tokens,
+                cost_usd_micros=cost_micros(comp.model, comp.input_tokens, comp.output_tokens),
+                latency_ms=int((time.monotonic() - t0) * 1000),
+                outcome="refusal" if comp.refused else "ok",
+            )
+        )
         if comp.refused:
             return TurnOutcome(REFUSAL_TEXT, provider.name, comp.model, calls, refused=True)
         if not comp.tool_calls:
             return TurnOutcome(comp.text, provider.name, comp.model, calls)
-        transcript.append({"role": "assistant", "text": comp.text, "tool_calls": comp.tool_calls,
-                           "native": comp.native})
+        transcript.append(
+            {"role": "assistant", "text": comp.text, "tool_calls": comp.tool_calls, "native": comp.native}
+        )
         results = []
         for call in comp.tool_calls:
             content, is_error, _status = tools.run(env, call.name, call.arguments)
@@ -107,8 +130,9 @@ def _attempt(provider: Provider, env: tools.ToolEnv, system: str, transcript: li
     return TurnOutcome(LOOP_LIMIT_TEXT, provider.name, provider.name, calls)
 
 
-def run_turn(env: tools.ToolEnv, system: str, history: list[dict[str, Any]], user_text: str,
-             ctx: TurnContext) -> TurnOutcome:
+def run_turn(
+    env: tools.ToolEnv, system: str, history: list[dict[str, Any]], user_text: str, ctx: TurnContext
+) -> TurnOutcome:
     usage: list[AIUsage] = []
     attempts: list[dict[str, Any]] = []
     outcome: TurnOutcome | None = None

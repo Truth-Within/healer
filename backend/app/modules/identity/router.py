@@ -32,11 +32,18 @@ def _is_mobile(request: Request) -> bool:
 def _token_response(request: Request, response: Response, pair: service.TokenPair) -> s.TokenResponse:
     settings = get_settings()
     if _is_mobile(request):
-        return s.TokenResponse(access_token=pair.access_token, expires_in=pair.expires_in,
-                               refresh_token=pair.refresh_token)
-    response.set_cookie(REFRESH_COOKIE, pair.refresh_token, httponly=True, secure=settings.cookie_secure,
-                        samesite="strict", path=f"{settings.api_prefix}/auth",
-                        max_age=settings.refresh_token_days * 86400)
+        return s.TokenResponse(
+            access_token=pair.access_token, expires_in=pair.expires_in, refresh_token=pair.refresh_token
+        )
+    response.set_cookie(
+        REFRESH_COOKIE,
+        pair.refresh_token,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="strict",
+        path=f"{settings.api_prefix}/auth",
+        max_age=settings.refresh_token_days * 86400,
+    )
     return s.TokenResponse(access_token=pair.access_token, expires_in=pair.expires_in)
 
 
@@ -47,18 +54,42 @@ def register(body: s.RegisterRequest, request: Request, response: Response, db: 
     if not body.accept_terms:
         raise AppError("You must accept the terms of use and privacy notice", code="terms_required")
     if body.account_type == "professional" and body.professional_category not in PROFESSIONAL_CATEGORIES:
-        raise AppError("Choose a valid professional category", code="invalid_category",
-                       details={"allowed": sorted(PROFESSIONAL_CATEGORIES)})
+        raise AppError(
+            "Choose a valid professional category",
+            code="invalid_category",
+            details={"allowed": sorted(PROFESSIONAL_CATEGORIES)},
+        )
     role = Role.PATIENT if body.account_type == "patient" else Role.PROFESSIONAL
-    user = service.create_user(db, full_name=body.full_name, password=body.password, email=body.email,
-                               phone=body.phone, roles=[role], preferred_language=body.preferred_language)
+    user = service.create_user(
+        db,
+        full_name=body.full_name,
+        password=body.password,
+        email=body.email,
+        phone=body.phone,
+        roles=[role],
+        preferred_language=body.preferred_language,
+    )
     if role == Role.PATIENT:
-        db.add(PatientProfile(user_id=user.id, created_by_user_id=user.id, full_name=user.full_name,
-                              date_of_birth=body.date_of_birth, phone=user.phone,
-                              preferred_language=body.preferred_language))
+        db.add(
+            PatientProfile(
+                user_id=user.id,
+                created_by_user_id=user.id,
+                full_name=user.full_name,
+                date_of_birth=body.date_of_birth,
+                phone=user.phone,
+                preferred_language=body.preferred_language,
+            )
+        )
     else:
-        db.add(ProfessionalProfile(user_id=user.id, legal_name=user.full_name, display_name=user.full_name,
-                                   category=body.professional_category, languages=[body.preferred_language]))
+        db.add(
+            ProfessionalProfile(
+                user_id=user.id,
+                legal_name=user.full_name,
+                display_name=user.full_name,
+                category=body.professional_category,
+                languages=[body.preferred_language],
+            )
+        )
     for channel in ("email", "phone"):
         service.send_verification(db, user, channel)
     from app.modules.audit.service import record
@@ -82,8 +113,7 @@ def login(body: s.LoginRequest, request: Request, response: Response, db: Sessio
 
 
 @router.post("/refresh", response_model=s.TokenResponse)
-def refresh(request: Request, response: Response, body: s.RefreshRequest | None = None,
-            db: Session = Depends(get_db)):
+def refresh(request: Request, response: Response, body: s.RefreshRequest | None = None, db: Session = Depends(get_db)):
     token = (body.refresh_token if body else None) or request.cookies.get(REFRESH_COOKIE)
     if not token:
         raise Unauthorized("No session", code="invalid_refresh")
@@ -100,8 +130,9 @@ def logout(response: Response, p: Principal = Depends(get_principal), db: Sessio
 
 
 @router.post("/verification/send", response_model=Ok)
-def send_verification(body: s.SendVerificationRequest, p: Principal = Depends(get_principal),
-                      db: Session = Depends(get_db)):
+def send_verification(
+    body: s.SendVerificationRequest, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     enforce(f"verify-send:{p.id}", 5, 3600)
     service.send_verification(db, p.user, body.channel)
     return Ok()
@@ -134,8 +165,9 @@ def reset_password(body: s.ResetPasswordRequest, request: Request, db: Session =
 
 
 @router.post("/password/change", response_model=Ok)
-def change_password(body: s.ChangePasswordRequest, p: Principal = Depends(get_principal),
-                    db: Session = Depends(get_db)):
+def change_password(
+    body: s.ChangePasswordRequest, p: Principal = Depends(get_principal), db: Session = Depends(get_db)
+):
     service.change_password(db, p.user, body.current_password, body.new_password)
     return Ok()
 
@@ -165,17 +197,29 @@ def build_me(db: Session, p: Principal) -> s.MeResponse:
     patient = own_patient_profile(db, u.id)
     prof = professional_for_user(db, u.id)
     memberships = db.execute(
-        select(FacilityMember, Facility.name).join(Facility, Facility.id == FacilityMember.facility_id)
+        select(FacilityMember, Facility.name)
+        .join(Facility, Facility.id == FacilityMember.facility_id)
         .where(FacilityMember.user_id == u.id)
     ).all()
     return s.MeResponse(
-        id=u.id, full_name=u.full_name, email=u.email, phone=u.phone,
-        email_verified=u.email_verified_at is not None, phone_verified=u.phone_verified_at is not None,
-        preferred_language=u.preferred_language, status=u.status, roles=u.role_names, mfa_enabled=u.mfa_enabled,
-        accessibility_prefs=u.accessibility_prefs or {}, notification_prefs=u.notification_prefs or {},
-        patient_profile_id=patient.id if patient else None, professional_id=prof.id if prof else None,
-        facilities=[s.FacilityMembership(facility_id=m.facility_id, facility_name=name, member_role=m.member_role)
-                    for m, name in memberships],
+        id=u.id,
+        full_name=u.full_name,
+        email=u.email,
+        phone=u.phone,
+        email_verified=u.email_verified_at is not None,
+        phone_verified=u.phone_verified_at is not None,
+        preferred_language=u.preferred_language,
+        status=u.status,
+        roles=u.role_names,
+        mfa_enabled=u.mfa_enabled,
+        accessibility_prefs=u.accessibility_prefs or {},
+        notification_prefs=u.notification_prefs or {},
+        patient_profile_id=patient.id if patient else None,
+        professional_id=prof.id if prof else None,
+        facilities=[
+            s.FacilityMembership(facility_id=m.facility_id, facility_name=name, member_role=m.member_role)
+            for m, name in memberships
+        ],
         created_at=u.created_at,
     )
 

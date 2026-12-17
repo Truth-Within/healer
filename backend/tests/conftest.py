@@ -6,9 +6,7 @@ import os
 import tempfile
 
 os.environ.setdefault("HEALER_ENVIRONMENT", "test")
-os.environ.setdefault(
-    "HEALER_DATABASE_URL", "postgresql+psycopg://healer:healer_dev_only@localhost:5432/healer_test"
-)
+os.environ.setdefault("HEALER_DATABASE_URL", "postgresql+psycopg://healer:healer_dev_only@localhost:5432/healer_test")
 os.environ["HEALER_FILE_STORAGE_DIR"] = tempfile.mkdtemp(prefix="healer-files-")
 os.environ.setdefault("HEALER_REDIS_URL", "")
 os.environ["HEALER_EMAIL_BACKEND"] = "console"
@@ -48,8 +46,11 @@ def _clean_db():
     yield
     db = session_factory()()
     try:
-        tables = [r[0] for r in db.execute(text(
-            "SELECT tablename FROM pg_tables WHERE schemaname='public'")).all() if r[0] not in KEEP]
+        tables = [
+            r[0]
+            for r in db.execute(text("SELECT tablename FROM pg_tables WHERE schemaname='public'")).all()
+            if r[0] not in KEEP
+        ]
         db.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE"))
         db.commit()
     finally:

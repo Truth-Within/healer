@@ -26,8 +26,10 @@ How you work:
 
 
 def context_block(*, has_location: bool, acting_for_other: bool, today: str) -> str:
-    lines = [f"Today's date (Africa/Kampala): {today}.",
-             "The user has shared their location." if has_location else "The user has not shared a location."]
+    lines = [
+        f"Today's date (Africa/Kampala): {today}.",
+        "The user has shared their location." if has_location else "The user has not shared a location.",
+    ]
     if acting_for_other:
         lines.append("The user is acting for a family member or dependant they are authorised to manage.")
     return "\n\nContext:\n" + "\n".join(lines)

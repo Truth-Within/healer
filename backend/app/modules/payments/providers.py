@@ -26,8 +26,9 @@ class PaymentProvider(Protocol):
     name: str
     environment: str
 
-    def create_charge(self, amount: int, currency: str, payer_phone: str | None, idempotency_key: str) -> ChargeResult:
-        ...
+    def create_charge(
+        self, amount: int, currency: str, payer_phone: str | None, idempotency_key: str
+    ) -> ChargeResult: ...
 
     def verify_webhook(self, body: bytes, signature: str | None) -> bool: ...
 

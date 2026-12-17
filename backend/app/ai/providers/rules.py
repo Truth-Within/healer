@@ -17,34 +17,77 @@ from app.ai.providers.base import Completion, ToolCall, ToolSpec, TurnContext
 from app.core.db import utcnow
 
 _CATEGORY_WORDS = {
-    "dentist": "dentist", "dental": "dentist", "tooth": "dentist", "teeth": "dentist", "nurse": "nurse",
-    "midwife": "midwife", "physio": "physiotherapist", "physiotherapist": "physiotherapist",
-    "optometrist": "optometrist", "eye test": "optometrist", "clinical officer": "clinical_officer",
-    "doctor": "medical_doctor", "physician": "medical_doctor", "gp": "medical_doctor",
+    "dentist": "dentist",
+    "dental": "dentist",
+    "tooth": "dentist",
+    "teeth": "dentist",
+    "nurse": "nurse",
+    "midwife": "midwife",
+    "physio": "physiotherapist",
+    "physiotherapist": "physiotherapist",
+    "optometrist": "optometrist",
+    "eye test": "optometrist",
+    "clinical officer": "clinical_officer",
+    "doctor": "medical_doctor",
+    "physician": "medical_doctor",
+    "gp": "medical_doctor",
 }
 _SPECIALTY_WORDS = {
-    "paediatric": "paediatrics", "pediatric": "paediatrics", "child doctor": "paediatrics",
-    "children": "paediatrics", "gynae": "obstetrics_gynaecology", "gyne": "obstetrics_gynaecology",
-    "pregnan": "obstetrics_gynaecology", "antenatal": "obstetrics_gynaecology", "skin": "dermatology",
-    "dermatolog": "dermatology", "heart": "cardiology", "cardio": "cardiology", "mental health": "psychiatry",
-    "psychiatr": "psychiatry", "eye": "ophthalmology", "ear": "ent", "nose": "ent", "throat": "ent",
-    "bone": "orthopaedics", "orthop": "orthopaedics", "nutrition": "nutrition", "diet": "nutrition",
-    "general practi": "general_practice", "family doctor": "family_medicine",
+    "paediatric": "paediatrics",
+    "pediatric": "paediatrics",
+    "child doctor": "paediatrics",
+    "children": "paediatrics",
+    "gynae": "obstetrics_gynaecology",
+    "gyne": "obstetrics_gynaecology",
+    "pregnan": "obstetrics_gynaecology",
+    "antenatal": "obstetrics_gynaecology",
+    "skin": "dermatology",
+    "dermatolog": "dermatology",
+    "heart": "cardiology",
+    "cardio": "cardiology",
+    "mental health": "psychiatry",
+    "psychiatr": "psychiatry",
+    "eye": "ophthalmology",
+    "ear": "ent",
+    "nose": "ent",
+    "throat": "ent",
+    "bone": "orthopaedics",
+    "orthop": "orthopaedics",
+    "nutrition": "nutrition",
+    "diet": "nutrition",
+    "general practi": "general_practice",
+    "family doctor": "family_medicine",
 }
-_CTYPE_WORDS = {"video": "video", "online": "video", "phone call": "audio", "audio": "audio", "call": "audio",
-                "in person": "in_person", "in-person": "in_person", "clinic visit": "in_person"}
-_FACILITY_WORDS = {"hospital": "hospital", "clinic": "clinic", "laboratory": "laboratory", "lab ": "laboratory",
-                   "diagnostic": "diagnostic_centre", "scan": "diagnostic_centre", "x-ray": "diagnostic_centre",
-                   "health centre": "health_centre", "health center": "health_centre"}
+_CTYPE_WORDS = {
+    "video": "video",
+    "online": "video",
+    "phone call": "audio",
+    "audio": "audio",
+    "call": "audio",
+    "in person": "in_person",
+    "in-person": "in_person",
+    "clinic visit": "in_person",
+}
+_FACILITY_WORDS = {
+    "hospital": "hospital",
+    "clinic": "clinic",
+    "laboratory": "laboratory",
+    "lab ": "laboratory",
+    "diagnostic": "diagnostic_centre",
+    "scan": "diagnostic_centre",
+    "x-ray": "diagnostic_centre",
+    "health centre": "health_centre",
+    "health center": "health_centre",
+}
 
 HELP = (
     "I'm the HEALER basic assistant. I can help you:\n"
-    "• find verified professionals — e.g. \"find a paediatrician for a video consultation\"\n"
-    "• see open times — \"availability for option 1\"\n"
-    "• request an appointment — \"book time 2\" (you confirm before anything is sent)\n"
-    "• check or cancel bookings — \"my appointments\", \"cancel 1\"\n"
-    "• find verified facilities — \"hospitals near me\"\n"
-    "• read general information — \"what is a CBC?\"\n"
+    '• find verified professionals — e.g. "find a paediatrician for a video consultation"\n'
+    '• see open times — "availability for option 1"\n'
+    '• request an appointment — "book time 2" (you confirm before anything is sent)\n'
+    '• check or cancel bookings — "my appointments", "cancel 1"\n'
+    '• find verified facilities — "hospitals near me"\n'
+    '• read general information — "what is a CBC?"\n'
     "I can't diagnose or give treatment advice. If this is an emergency, call 112 or go to the nearest "
     "emergency department."
 )
@@ -78,8 +121,9 @@ class RulesProvider:
     def available(self) -> bool:
         return True
 
-    def complete(self, system: str, transcript: list[dict[str, Any]], tools: list[ToolSpec],
-                 ctx: TurnContext) -> Completion:
+    def complete(
+        self, system: str, transcript: list[dict[str, Any]], tools: list[ToolSpec], ctx: TurnContext
+    ) -> Completion:
         last = transcript[-1]
         if last["role"] == "tool":
             return _text(self._format(last["results"]))
@@ -95,8 +139,9 @@ class RulesProvider:
         if m:
             qty, unit, what = int(m.group(1)), m.group(2), m.group(3).strip(" .?!")
             delta = {"hour": timedelta(hours=qty), "day": timedelta(days=qty), "week": timedelta(weeks=qty)}[unit]
-            return _call("create_follow_up_reminder",
-                         {"title": what[:200], "remind_at": (utcnow() + delta).isoformat()})
+            return _call(
+                "create_follow_up_reminder", {"title": what[:200], "remind_at": (utcnow() + delta).isoformat()}
+            )
         if re.search(r"\b(cancel)\b", t):
             appts = st.get("last_appointments") or []
             if n and 0 < n <= len(appts):
@@ -171,8 +216,10 @@ class RulesProvider:
 
 def _fmt_professionals(d: dict[str, Any]) -> str:
     if not d["results"]:
-        return ("I couldn't find a verified professional matching that right now. Try a different specialty or "
-                "consultation type, or widen the area.")
+        return (
+            "I couldn't find a verified professional matching that right now. Try a different specialty or "
+            "consultation type, or widen the area."
+        )
     lines = ["Here are verified professionals who are accepting bookings:"]
     for p in d["results"]:
         bits = [p["category"]]
@@ -183,7 +230,7 @@ def _fmt_professionals(d: dict[str, Any]) -> str:
         if p.get("next_available"):
             bits.append(f"next opening {p['next_available']}")
         lines.append(f"{p['option']}. {p['name']} — " + ", ".join(bits))
-    lines.append("Say \"availability for option 1\" to see open times.")
+    lines.append('Say "availability for option 1" to see open times.')
     return "\n".join(lines)
 
 
@@ -194,7 +241,7 @@ def _fmt_slots(d: dict[str, Any]) -> str:
     for s in d["slots"]:
         types = ", ".join(t.replace("_", " ") for t in s["consultation_types"])
         lines.append(f"{s['option']}. {s['starts_at']} — {types}")
-    lines.append("Say \"book time 1\" to prepare a request. Times can change until the request is sent.")
+    lines.append('Say "book time 1" to prepare a request. Times can change until the request is sent.')
     return "\n".join(lines)
 
 
@@ -225,48 +272,66 @@ def _fmt_services(d: dict[str, Any]) -> str:
     if not d["services"]:
         return f"{d['facility']} has not published any services yet."
     return f"Services at {d['facility']}:\n" + "\n".join(
-        f"• {s['name']}" + (f" — {s['price']}" if s.get("price") else "") for s in d["services"])
+        f"• {s['name']}" + (f" — {s['price']}" if s.get("price") else "") for s in d["services"]
+    )
 
 
 def _fmt_documents(d: dict[str, Any]) -> str:
     if not d["documents"]:
         return "There are no documents in this record yet."
-    return "Your documents:\n" + "\n".join(f"{x['option']}. {x['title']} ({x['category'].replace('_', ' ')})"
-                                          for x in d["documents"]) + "\nSay \"explain report 1\" for a lab report."
+    return (
+        "Your documents:\n"
+        + "\n".join(f"{x['option']}. {x['title']} ({x['category'].replace('_', ' ')})" for x in d["documents"])
+        + '\nSay "explain report 1" for a lab report.'
+    )
 
 
 def _fmt_labs(d: dict[str, Any]) -> str:
     if not d["values"]:
-        return d.get("note") or ("I couldn't read values from this report. Please ask the clinician who ordered the "
-                                 "test to explain it.")
-    word = {"below_reference_range": "below the report's range", "above_reference_range": "above the report's range",
-            "within_reference_range": "within the report's range"}
-    lines = [f"Values from \"{d['document']}\", compared with the ranges printed on the report:"]
+        return d.get("note") or (
+            "I couldn't read values from this report. Please ask the clinician who ordered the test to explain it."
+        )
+    word = {
+        "below_reference_range": "below the report's range",
+        "above_reference_range": "above the report's range",
+        "within_reference_range": "within the report's range",
+    }
+    lines = [f'Values from "{d["document"]}", compared with the ranges printed on the report:']
     for v in d["values"]:
-        lines.append(f"• {v['test']}: {v['value']} {v['unit']} (range {v['report_reference_range']}) — "
-                     f"{word[v['position']]}")
-    lines.append("A value outside the range is not automatically a problem, and one inside it doesn't rule one out. "
-                 "Please discuss these results with the clinician who ordered the test.")
+        lines.append(
+            f"• {v['test']}: {v['value']} {v['unit']} (range {v['report_reference_range']}) — {word[v['position']]}"
+        )
+    lines.append(
+        "A value outside the range is not automatically a problem, and one inside it doesn't rule one out. "
+        "Please discuss these results with the clinician who ordered the test."
+    )
     return "\n".join(lines)
 
 
 def _fmt_reminder(d: dict[str, Any]) -> str:
-    return f"Reminder set: \"{d['title']}\" on {d['remind_at']}."
+    return f'Reminder set: "{d["title"]}" on {d["remind_at"]}.'
 
 
 def _fmt_info(d: dict[str, Any]) -> str:
     if not d["found"]:
-        return ("I don't have reviewed information on that topic. A clinician can answer this — I can help you find "
-                "one if you like.")
-    return (f"{d['title']}: {d['summary']}\n{d['when_to_see_a_professional']}\n"
-            f"Source: {d['source']} — {d['source_url']}")
+        return (
+            "I don't have reviewed information on that topic. A clinician can answer this — I can help you find "
+            "one if you like."
+        )
+    return f"{d['title']}: {d['summary']}\n{d['when_to_see_a_professional']}\nSource: {d['source']} — {d['source_url']}"
 
 
 _FORMATTERS = {
-    "search_verified_professionals": _fmt_professionals, "get_professional_availability": _fmt_slots,
-    "create_appointment_request": _fmt_pending, "cancel_appointment": _fmt_pending,
-    "reschedule_appointment": _fmt_pending, "get_booking_status": _fmt_appointments,
-    "find_nearby_facilities": _fmt_facilities, "get_facility_services": _fmt_services,
-    "get_patient_authorized_records": _fmt_documents, "explain_lab_report": _fmt_labs,
-    "create_follow_up_reminder": _fmt_reminder, "get_medical_information": _fmt_info,
+    "search_verified_professionals": _fmt_professionals,
+    "get_professional_availability": _fmt_slots,
+    "create_appointment_request": _fmt_pending,
+    "cancel_appointment": _fmt_pending,
+    "reschedule_appointment": _fmt_pending,
+    "get_booking_status": _fmt_appointments,
+    "find_nearby_facilities": _fmt_facilities,
+    "get_facility_services": _fmt_services,
+    "get_patient_authorized_records": _fmt_documents,
+    "explain_lab_report": _fmt_labs,
+    "create_follow_up_reminder": _fmt_reminder,
+    "get_medical_information": _fmt_info,
 }

@@ -70,8 +70,12 @@ def require_roles(*roles: str):
     def _guard(request: Request, principal: Principal = Depends(get_principal)) -> Principal:
         if not principal.has(*roles):
             record_denied(
-                session_factory(), action="role_required", resource_type="endpoint",
-                resource_id=request.url.path, actor_id=principal.id, details={"required": list(roles)},
+                session_factory(),
+                action="role_required",
+                resource_type="endpoint",
+                resource_id=request.url.path,
+                actor_id=principal.id,
+                details={"required": list(roles)},
                 ip=principal.ip,
             )
             raise Forbidden("You do not have permission to perform this action")

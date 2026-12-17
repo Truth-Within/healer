@@ -34,15 +34,30 @@ def test_register_requires_terms_and_strong_password(client):
 
 def test_duplicate_email_rejected(client):
     u = register(client)
-    r = client.post(f"{API}/auth/register", json={"account_type": "patient", "full_name": "Dup",
-                                                   "email": u["email"], "password": PASSWORD, "accept_terms": True})
+    r = client.post(
+        f"{API}/auth/register",
+        json={
+            "account_type": "patient",
+            "full_name": "Dup",
+            "email": u["email"],
+            "password": PASSWORD,
+            "accept_terms": True,
+        },
+    )
     assert r.status_code == 409
 
 
 def test_phone_registration_normalises_ugandan_numbers(client):
-    r = client.post(f"{API}/auth/register", json={"account_type": "patient", "full_name": "Demo Phone",
-                                                   "phone": "0772 123 456", "password": PASSWORD,
-                                                   "accept_terms": True})
+    r = client.post(
+        f"{API}/auth/register",
+        json={
+            "account_type": "patient",
+            "full_name": "Demo Phone",
+            "phone": "0772 123 456",
+            "password": PASSWORD,
+            "accept_terms": True,
+        },
+    )
     assert r.status_code == 201
     r = client.post(f"{API}/auth/login", json={"identifier": "+256772123456", "password": PASSWORD})
     assert r.status_code == 200
@@ -76,9 +91,17 @@ def test_email_verification(client):
 
 
 def test_refresh_rotation_and_reuse_detection(client):
-    r = client.post(f"{API}/auth/register", headers={"X-Client": "mobile"},
-                    json={"account_type": "patient", "full_name": "Demo Mobile", "email": "mobile@example.com",
-                          "password": PASSWORD, "accept_terms": True})
+    r = client.post(
+        f"{API}/auth/register",
+        headers={"X-Client": "mobile"},
+        json={
+            "account_type": "patient",
+            "full_name": "Demo Mobile",
+            "email": "mobile@example.com",
+            "password": PASSWORD,
+            "accept_terms": True,
+        },
+    )
     first = r.json()["refresh_token"]
     assert first
     r2 = client.post(f"{API}/auth/refresh", headers={"X-Client": "mobile"}, json={"refresh_token": first})
@@ -112,13 +135,17 @@ def test_password_reset_flow_revokes_sessions(client):
     # unknown accounts get the same response (no enumeration)
     assert client.post(f"{API}/auth/password/forgot", json={"identifier": "x@example.com"}).status_code == 202
     code = latest_code(u["email"])
-    r = client.post(f"{API}/auth/password/reset",
-                    json={"identifier": u["email"], "code": code, "new_password": "Another-Synthetic-9"})
+    r = client.post(
+        f"{API}/auth/password/reset",
+        json={"identifier": u["email"], "code": code, "new_password": "Another-Synthetic-9"},
+    )
     assert r.status_code == 200
     assert client.get(f"{API}/me", headers=u["h"]).status_code == 401
     assert client.post(f"{API}/auth/login", json={"identifier": u["email"], "password": PASSWORD}).status_code == 401
-    assert client.post(f"{API}/auth/login", json={"identifier": u["email"],
-                                                  "password": "Another-Synthetic-9"}).status_code == 200
+    assert (
+        client.post(f"{API}/auth/login", json={"identifier": u["email"], "password": "Another-Synthetic-9"}).status_code
+        == 200
+    )
 
 
 def test_mfa_enrolment_and_login(client):
@@ -129,8 +156,7 @@ def test_mfa_enrolment_and_login(client):
     assert client.post(f"{API}/auth/mfa/enable", headers=u["h"], json={"code": totp.now()}).status_code == 200
     r = client.post(f"{API}/auth/login", json={"identifier": u["email"], "password": PASSWORD})
     assert r.json()["error"]["code"] == "mfa_required"
-    r = client.post(f"{API}/auth/login", json={"identifier": u["email"], "password": PASSWORD,
-                                               "mfa_code": totp.now()})
+    r = client.post(f"{API}/auth/login", json={"identifier": u["email"], "password": PASSWORD, "mfa_code": totp.now()})
     assert r.status_code == 200
 
 
@@ -138,15 +164,25 @@ def test_ordinary_user_cannot_reach_ops_and_denial_is_audited(client, db):
     u = register(client)
     r = client.get(f"{API}/ops/verification/cases", headers=u["h"])
     assert r.status_code == 403
-    denied = db.execute(select(AuditEvent).where(AuditEvent.outcome == "denied",
-                                                 AuditEvent.action == "role_required")).scalars().all()
+    denied = (
+        db.execute(select(AuditEvent).where(AuditEvent.outcome == "denied", AuditEvent.action == "role_required"))
+        .scalars()
+        .all()
+    )
     assert denied
 
 
 def test_ops_accounts_cannot_self_register(client):
-    r = client.post(f"{API}/auth/register", json={"account_type": "ops_admin", "full_name": "X",
-                                                   "email": "x@example.com", "password": PASSWORD,
-                                                   "accept_terms": True})
+    r = client.post(
+        f"{API}/auth/register",
+        json={
+            "account_type": "ops_admin",
+            "full_name": "X",
+            "email": "x@example.com",
+            "password": PASSWORD,
+            "accept_terms": True,
+        },
+    )
     assert r.status_code == 422
     ops = make_ops(client)
     assert client.get(f"{API}/ops/verification/cases", headers=ops["h"]).status_code == 200
@@ -166,8 +202,9 @@ def test_audit_log_is_append_only(db):
 
 def test_profile_preferences_and_deletion_request(client):
     u = register(client)
-    r = client.patch(f"{API}/me", headers=u["h"], json={"preferred_language": "lg",
-                                                        "accessibility_prefs": {"large_text": True}})
+    r = client.patch(
+        f"{API}/me", headers=u["h"], json={"preferred_language": "lg", "accessibility_prefs": {"large_text": True}}
+    )
     assert r.status_code == 200 and r.json()["accessibility_prefs"]["large_text"] is True
     assert client.post(f"{API}/me/deletion-request", headers=u["h"]).status_code == 202
     assert client.get(f"{API}/me", headers=u["h"]).json()["status"] == "deletion_requested"

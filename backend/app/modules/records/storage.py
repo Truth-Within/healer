@@ -84,8 +84,16 @@ def save_file(db: Session, owner_id: uuid.UUID, purpose: str, filename: str, dat
     key = f"{fid.hex[:2]}/{fid.hex}"
     file_store().put(key, encrypt_bytes(data, fid.bytes))
     safe_name = os.path.basename(filename or "file")[:255] or "file"
-    sf = StoredFile(id=fid, owner_user_id=owner_id, purpose=purpose, original_filename=safe_name, mime_type=mime,
-                    size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), storage_key=key)
+    sf = StoredFile(
+        id=fid,
+        owner_user_id=owner_id,
+        purpose=purpose,
+        original_filename=safe_name,
+        mime_type=mime,
+        size_bytes=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+        storage_key=key,
+    )
     db.add(sf)
     db.flush()
     return sf

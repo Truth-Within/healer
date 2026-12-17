@@ -20,8 +20,17 @@ from app.core.db import utcnow
 _hasher = PasswordHasher()  # Argon2id with library-recommended parameters
 
 COMMON_PASSWORDS = {
-    "password123", "1234567890", "qwertyuiop", "password1234", "iloveyou123", "healer12345",
-    "uganda12345", "kampala1234", "letmein1234", "admin123456", "welcome1234",
+    "password123",
+    "1234567890",
+    "qwertyuiop",
+    "password1234",
+    "iloveyou123",
+    "healer12345",
+    "uganda12345",
+    "kampala1234",
+    "letmein1234",
+    "admin123456",
+    "welcome1234",
 }
 
 
@@ -83,7 +92,10 @@ def create_access_token(user_id: uuid.UUID, roles: list[str], session_id: uuid.U
 def decode_access_token(token: str) -> dict:
     s = get_settings()
     payload = jwt.decode(
-        token, s.jwt_secret, algorithms=["HS256"], issuer=s.jwt_issuer,
+        token,
+        s.jwt_secret,
+        algorithms=["HS256"],
+        issuer=s.jwt_issuer,
         options={"require": ["exp", "sub", "sid", "iss"]},
     )
     if payload.get("typ") != "access":

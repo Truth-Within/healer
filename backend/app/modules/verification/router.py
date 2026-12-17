@@ -73,12 +73,16 @@ class StatusBody(BaseModel):
 
 
 def _history(db, stype, sid) -> list[CaseWithEvents]:
-    return [CaseWithEvents(**CaseOut.model_validate(c).model_dump(),
-                           events=[VerificationEventOut.model_validate(e) for e in evs])
-            for c, evs in service.history(db, stype, sid)]
+    return [
+        CaseWithEvents(
+            **CaseOut.model_validate(c).model_dump(), events=[VerificationEventOut.model_validate(e) for e in evs]
+        )
+        for c, evs in service.history(db, stype, sid)
+    ]
 
 
 # --- subject-facing -----------------------------------------------------------------------------
+
 
 @router.post("/professionals/me/verification/submit", response_model=CaseOut, status_code=201)
 def submit_professional(p: Principal = Depends(require_roles(Role.PROFESSIONAL)), db: Session = Depends(get_db)):
@@ -98,27 +102,32 @@ def _require_facility_admin(db: Session, p: Principal, facility_id: uuid.UUID) -
 
 
 @router.post("/facilities/{facility_id}/verification/submit", response_model=CaseOut, status_code=201)
-def submit_facility(facility_id: uuid.UUID, p: Principal = Depends(require_roles(Role.FACILITY_ADMIN)),
-                    db: Session = Depends(get_db)):
+def submit_facility(
+    facility_id: uuid.UUID, p: Principal = Depends(require_roles(Role.FACILITY_ADMIN)), db: Session = Depends(get_db)
+):
     _require_facility_admin(db, p, facility_id)
     return service.submit(db, "facility", facility_id, p.id)
 
 
 @router.get("/facilities/{facility_id}/verification", response_model=list[CaseWithEvents])
-def facility_history(facility_id: uuid.UUID, p: Principal = Depends(require_roles(Role.FACILITY_ADMIN)),
-                     db: Session = Depends(get_db)):
+def facility_history(
+    facility_id: uuid.UUID, p: Principal = Depends(require_roles(Role.FACILITY_ADMIN)), db: Session = Depends(get_db)
+):
     _require_facility_admin(db, p, facility_id)
     return _history(db, "facility", facility_id)
 
 
 # --- operations ---------------------------------------------------------------------------------
 
+
 @router.get("/ops/verification/cases", response_model=Page[QueueItem])
 def queue(
     status: list[str] = Query(default=["submitted", "pending_review", "info_required"]),
     subject_type: Literal["professional", "facility"] | None = None,
-    limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
-    p: Principal = Depends(require_roles(*REVIEWERS)), db: Session = Depends(get_db),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    p: Principal = Depends(require_roles(*REVIEWERS)),
+    db: Session = Depends(get_db),
 ):
     q = select(VerificationCase).where(VerificationCase.status.in_(status))
     if subject_type:
@@ -133,8 +142,14 @@ def queue(
         else:
             subj = db.get(Facility, c.subject_id)
             name, cat = (subj.name, subj.category) if subj else ("?", "?")
-        items.append(QueueItem(**CaseOut.model_validate(c).model_dump(), subject_name=name, subject_category=cat,
-                               reviewer_user_id=c.reviewer_user_id))
+        items.append(
+            QueueItem(
+                **CaseOut.model_validate(c).model_dump(),
+                subject_name=name,
+                subject_category=cat,
+                reviewer_user_id=c.reviewer_user_id,
+            )
+        )
     return Page(items=items, total=total, limit=limit, offset=offset)
 
 
@@ -152,13 +167,18 @@ def evidence(file_id: uuid.UUID, p: Principal = Depends(require_roles(*REVIEWERS
     sf = db.get(StoredFile, file_id)
     if sf is None or sf.purpose != "verification_evidence" or sf.deleted_at:
         raise NotFound("File not found")
-    linked = db.execute(select(Licence.id).where(Licence.evidence_file_id == file_id)).first() or db.execute(
-        select(Qualification.id).where(Qualification.evidence_file_id == file_id)).first()
+    linked = (
+        db.execute(select(Licence.id).where(Licence.evidence_file_id == file_id)).first()
+        or db.execute(select(Qualification.id).where(Qualification.evidence_file_id == file_id)).first()
+    )
     if not linked:
         raise NotFound("File not found")
     record(db, "verification.evidence_viewed", "file", file_id, actor_id=p.id)
-    return Response(read_file(sf), media_type=sf.mime_type,
-                    headers={"content-disposition": f'attachment; filename="{sf.original_filename}"'})
+    return Response(
+        read_file(sf),
+        media_type=sf.mime_type,
+        headers={"content-disposition": f'attachment; filename="{sf.original_filename}"'},
+    )
 
 
 @router.post("/ops/verification/cases/{case_id}/start", response_model=CaseOut)
@@ -167,32 +187,50 @@ def start(case_id: uuid.UUID, p: Principal = Depends(require_roles(*REVIEWERS)),
 
 
 @router.post("/ops/verification/cases/{case_id}/request-info", response_model=CaseOut)
-def request_info(case_id: uuid.UUID, body: NoteBody, p: Principal = Depends(require_roles(*REVIEWERS)),
-                 db: Session = Depends(get_db)):
+def request_info(
+    case_id: uuid.UUID, body: NoteBody, p: Principal = Depends(require_roles(*REVIEWERS)), db: Session = Depends(get_db)
+):
     return service.request_info(db, case_id, p.id, body.note)
 
 
 @router.post("/ops/verification/cases/{case_id}/approve", response_model=CaseOut)
-def approve(case_id: uuid.UUID, body: ApproveBody, p: Principal = Depends(require_roles(*REVIEWERS)),
-            db: Session = Depends(get_db)):
+def approve(
+    case_id: uuid.UUID,
+    body: ApproveBody,
+    p: Principal = Depends(require_roles(*REVIEWERS)),
+    db: Session = Depends(get_db),
+):
     return service.approve(db, case_id, p.id, body.checks, body.valid_until, body.note)
 
 
 @router.post("/ops/verification/cases/{case_id}/reject", response_model=CaseOut)
-def reject(case_id: uuid.UUID, body: StatusBody, p: Principal = Depends(require_roles(*REVIEWERS)),
-           db: Session = Depends(get_db)):
+def reject(
+    case_id: uuid.UUID,
+    body: StatusBody,
+    p: Principal = Depends(require_roles(*REVIEWERS)),
+    db: Session = Depends(get_db),
+):
     return service.reject(db, case_id, p.id, body.reason)
 
 
 @router.post("/ops/verification/{subject_type}/{subject_id}/{action}", response_model=CaseOut)
-def change_status(subject_type: Literal["professional", "facility"], subject_id: uuid.UUID,
-                  action: Literal["suspend", "reinstate", "revoke"], body: StatusBody,
-                  p: Principal = Depends(require_roles(*REVIEWERS)), db: Session = Depends(get_db)):
+def change_status(
+    subject_type: Literal["professional", "facility"],
+    subject_id: uuid.UUID,
+    action: Literal["suspend", "reinstate", "revoke"],
+    body: StatusBody,
+    p: Principal = Depends(require_roles(*REVIEWERS)),
+    db: Session = Depends(get_db),
+):
     fn = {"suspend": service.suspend, "reinstate": service.reinstate, "revoke": service.revoke}[action]
     return fn(db, subject_type, subject_id, p.id, body.reason)
 
 
 @router.get("/ops/verification/{subject_type}/{subject_id}/history", response_model=list[CaseWithEvents])
-def subject_history(subject_type: Literal["professional", "facility"], subject_id: uuid.UUID,
-                    p: Principal = Depends(require_roles(*REVIEWERS)), db: Session = Depends(get_db)):
+def subject_history(
+    subject_type: Literal["professional", "facility"],
+    subject_id: uuid.UUID,
+    p: Principal = Depends(require_roles(*REVIEWERS)),
+    db: Session = Depends(get_db),
+):
     return _history(db, subject_type, subject_id)

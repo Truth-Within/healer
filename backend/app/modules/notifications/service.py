@@ -32,8 +32,11 @@ def notify(
         if user is not None:
             prefs = user.notification_prefs or {}
             if user.email and user.email_verified_at and prefs.get("email", True):
-                db.add(OutboundMessage(user_id=user.id, channel="email", recipient=user.email,
-                                       subject=f"HEALER: {title}", body=body))
+                db.add(
+                    OutboundMessage(
+                        user_id=user.id, channel="email", recipient=user.email, subject=f"HEALER: {title}", body=body
+                    )
+                )
             if user.phone and user.phone_verified_at and prefs.get("sms", False):
                 db.add(OutboundMessage(user_id=user.id, channel="sms", recipient=user.phone, body=f"HEALER: {title}"))
     return n
@@ -41,8 +44,11 @@ def notify(
 
 def queue_code(db: Session, user: User, channel: str, recipient: str, code: str, purpose_text: str) -> None:
     body = f"Your HEALER {purpose_text} code is {code}. It expires in 15 minutes. Never share it with anyone."
-    db.add(OutboundMessage(user_id=user.id, channel=channel, recipient=recipient,
-                           subject=f"HEALER {purpose_text} code", body=body))
+    db.add(
+        OutboundMessage(
+            user_id=user.id, channel=channel, recipient=recipient, subject=f"HEALER {purpose_text} code", body=body
+        )
+    )
 
 
 def list_for_user(db: Session, user_id: uuid.UUID, limit: int, offset: int, unread_only: bool = False):

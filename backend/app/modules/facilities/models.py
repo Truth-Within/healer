@@ -75,9 +75,7 @@ class FacilityAffiliation(UUIDPk, Timestamped, Base):
     """A professional's affiliation; active only when both the facility and the professional confirm."""
 
     __tablename__ = "facility_affiliations"
-    __table_args__ = (
-        Index("uq_affiliation", "facility_id", "professional_id", unique=True),
-    )
+    __table_args__ = (Index("uq_affiliation", "facility_id", "professional_id", unique=True),)
 
     facility_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("facilities.id", ondelete="CASCADE"))
     professional_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("professional_profiles.id", ondelete="CASCADE"))
@@ -89,4 +87,3 @@ class FacilityAffiliation(UUIDPk, Timestamped, Base):
     @property
     def is_active(self) -> bool:
         return self.facility_confirmed and self.professional_confirmed and self.ended_at is None
-

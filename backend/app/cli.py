@@ -1,9 +1,9 @@
 """Administrative commands.
 
-  python -m app.cli create-ops-user --email ops@example.org --name "Ops Admin" --role ops_admin
-      (password read from HEALER_NEW_USER_PASSWORD or prompted; never passed on the command line)
-  python -m app.cli seed-demo
-      (synthetic demonstration data; refused outside development)
+python -m app.cli create-ops-user --email ops@example.org --name "Ops Admin" --role ops_admin
+    (password read from HEALER_NEW_USER_PASSWORD or prompted; never passed on the command line)
+python -m app.cli seed-demo
+    (synthetic demonstration data; refused outside development)
 """
 
 from __future__ import annotations

@@ -91,8 +91,13 @@ def create_user(
         raise Conflict("An account with this email already exists", code="account_exists")
     if phone and db.execute(select(User.id).where(User.phone == phone)).first():
         raise Conflict("An account with this phone number already exists", code="account_exists")
-    user = User(full_name=full_name.strip(), email=email, phone=phone, password_hash=hash_password(password),
-                preferred_language=preferred_language)
+    user = User(
+        full_name=full_name.strip(),
+        email=email,
+        phone=phone,
+        password_hash=hash_password(password),
+        preferred_language=preferred_language,
+    )
     user.roles = [UserRole(role=r, granted_by=granted_by) for r in roles]
     db.add(user)
     db.flush()
@@ -106,18 +111,25 @@ def _issue_code(db: Session, user: User, purpose: CodePurpose) -> str:
         .values(used_at=utcnow())
     )
     code = new_numeric_code()
-    db.add(OneTimeCode(user_id=user.id, purpose=purpose, code_hash=sha256_hex(f"{user.id}:{code}"),
-                       expires_at=utcnow() + CODE_TTL))
+    db.add(
+        OneTimeCode(
+            user_id=user.id, purpose=purpose, code_hash=sha256_hex(f"{user.id}:{code}"), expires_at=utcnow() + CODE_TTL
+        )
+    )
     return code
 
 
 def _consume_code(db: Session, user: User, purpose: CodePurpose, code: str) -> bool:
-    otc = db.execute(
-        select(OneTimeCode)
-        .where(OneTimeCode.user_id == user.id, OneTimeCode.purpose == purpose, OneTimeCode.used_at.is_(None))
-        .order_by(OneTimeCode.created_at.desc())
-        .with_for_update()
-    ).scalars().first()
+    otc = (
+        db.execute(
+            select(OneTimeCode)
+            .where(OneTimeCode.user_id == user.id, OneTimeCode.purpose == purpose, OneTimeCode.used_at.is_(None))
+            .order_by(OneTimeCode.created_at.desc())
+            .with_for_update()
+        )
+        .scalars()
+        .first()
+    )
     if otc is None or otc.expires_at < utcnow() or otc.attempts >= MAX_CODE_ATTEMPTS:
         return False
     if otc.code_hash != sha256_hex(f"{user.id}:{code.strip()}"):
@@ -164,17 +176,23 @@ class TokenPair:
 def _new_session(db: Session, user: User, family_id: uuid.UUID, ua: str | None, ip: str | None) -> TokenPair:
     s = get_settings()
     refresh = new_opaque_token()
-    sess = AuthSession(user_id=user.id, family_id=family_id, refresh_token_hash=sha256_hex(refresh),
-                       expires_at=utcnow() + timedelta(days=s.refresh_token_days),
-                       user_agent=(ua or "")[:300], ip_address=ip)
+    sess = AuthSession(
+        user_id=user.id,
+        family_id=family_id,
+        refresh_token_hash=sha256_hex(refresh),
+        expires_at=utcnow() + timedelta(days=s.refresh_token_days),
+        user_agent=(ua or "")[:300],
+        ip_address=ip,
+    )
     db.add(sess)
     db.flush()
     access = create_access_token(user.id, user.role_names, sess.id)
     return TokenPair(access, refresh, user, s.access_token_minutes * 60)
 
 
-def login(db: Session, identifier: str, password: str, mfa_code: str | None, ua: str | None,
-          ip: str | None) -> TokenPair:
+def login(
+    db: Session, identifier: str, password: str, mfa_code: str | None, ua: str | None, ip: str | None
+) -> TokenPair:
     s = get_settings()
     user = find_user(db, identifier)
     if user is None:
@@ -214,10 +232,20 @@ def refresh(db: Session, refresh_token: str, ua: str | None, ip: str | None) -> 
         raise Unauthorized("Invalid session", code="invalid_refresh")
     if sess.rotated_at is not None or sess.revoked_at is not None:
         # Reuse of an old token: assume theft and end the whole family.
-        db.execute(update(AuthSession).where(AuthSession.family_id == sess.family_id, AuthSession.revoked_at.is_(None))
-                   .values(revoked_at=now))
-        record(db, "identity.refresh_reuse_detected", "session", sess.family_id, actor_id=sess.user_id,
-               outcome="denied", ip=ip)
+        db.execute(
+            update(AuthSession)
+            .where(AuthSession.family_id == sess.family_id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        record(
+            db,
+            "identity.refresh_reuse_detected",
+            "session",
+            sess.family_id,
+            actor_id=sess.user_id,
+            outcome="denied",
+            ip=ip,
+        )
         db.commit()
         raise Unauthorized("Session has ended", code="refresh_reused")
     if sess.expires_at < now:
@@ -237,8 +265,11 @@ def logout(db: Session, session_id: uuid.UUID) -> None:
 
 
 def revoke_all_sessions(db: Session, user_id: uuid.UUID) -> None:
-    db.execute(update(AuthSession).where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
-               .values(revoked_at=utcnow()))
+    db.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
 
 
 def forgot_password(db: Session, identifier: str) -> None:
@@ -278,6 +309,7 @@ def change_password(db: Session, user: User, current: str, new: str) -> None:
 
 
 # --- MFA (TOTP) -------------------------------------------------------------------------------
+
 
 def _totp(user: User) -> pyotp.TOTP | None:
     if not user.mfa_secret_enc:

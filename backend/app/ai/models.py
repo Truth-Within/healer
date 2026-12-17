@@ -43,8 +43,7 @@ class AIMessage(UUIDPk, Base):
 class AIToolExecution(UUIDPk, Base):
     __tablename__ = "ai_tool_executions"
     __table_args__ = (
-        check_in("status", ["executed", "denied", "error", "pending_confirmation", "confirmed", "rejected",
-                            "expired"]),
+        check_in("status", ["executed", "denied", "error", "pending_confirmation", "confirmed", "rejected", "expired"]),
     )
 
     conversation_id: Mapped[uuid.UUID] = mapped_column(
@@ -75,5 +74,3 @@ class AIUsage(UUIDPk, Base):
     outcome: Mapped[str] = mapped_column(String(20))  # ok | error | fallback
     error: Mapped[str | None] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-

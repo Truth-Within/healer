@@ -52,8 +52,11 @@ def search_professionals(
     P = ProfessionalProfile
     now = utcnow()
     window_start = max(available_from or now, now)
-    slot_conds = [AppointmentSlot.professional_id == P.id, AppointmentSlot.status == SlotStatus.OPEN,
-                  AppointmentSlot.starts_at > window_start]
+    slot_conds = [
+        AppointmentSlot.professional_id == P.id,
+        AppointmentSlot.status == SlotStatus.OPEN,
+        AppointmentSlot.starts_at > window_start,
+    ]
     if available_to:
         slot_conds.append(AppointmentSlot.starts_at < available_to)
     if consultation_type:
@@ -96,9 +99,14 @@ def search_professionals(
     else:
         q = q.order_by(next_slot.asc().nulls_last(), P.display_name)
     rows = db.execute(q.limit(limit).offset(offset)).all()
-    hits = [ProfessionalHit(profile=r[0], next_available=r[1],
-                            distance_km=round(float(r[2]), 2) if distance is not None and r[2] is not None else None)
-            for r in rows]
+    hits = [
+        ProfessionalHit(
+            profile=r[0],
+            next_available=r[1],
+            distance_km=round(float(r[2]), 2) if distance is not None and r[2] is not None else None,
+        )
+        for r in rows
+    ]
     return hits, total
 
 
@@ -119,9 +127,15 @@ def search_facilities(
         conds.append(F.category == category)
     if service:
         like = f"%{service.strip()[:60]}%"
-        conds.append(exists(select(FacilityService.id).where(
-            FacilityService.facility_id == F.id, FacilityService.is_available.is_(True),
-            or_(FacilityService.name.ilike(like), FacilityService.department.ilike(like)))))
+        conds.append(
+            exists(
+                select(FacilityService.id).where(
+                    FacilityService.facility_id == F.id,
+                    FacilityService.is_available.is_(True),
+                    or_(FacilityService.name.ilike(like), FacilityService.department.ilike(like)),
+                )
+            )
+        )
     if text:
         like = f"%{text.strip()[:60]}%"
         conds.append(or_(F.name.ilike(like), F.district.ilike(like), F.address.ilike(like)))
@@ -136,8 +150,9 @@ def search_facilities(
     q = select(F, distance) if distance is not None else select(F)
     q = q.where(*conds).order_by(distance.asc() if distance is not None else F.name)
     rows = db.execute(q.limit(limit).offset(offset)).all()
-    return [FacilityHit(facility=r[0], distance_km=round(float(r[1]), 2) if distance is not None else None)
-            for r in rows], total
+    return [
+        FacilityHit(facility=r[0], distance_km=round(float(r[1]), 2) if distance is not None else None) for r in rows
+    ], total
 
 
 def within_service_radius(db: Session, prof: ProfessionalProfile, lat: float, lng: float) -> tuple[bool, float | None]:
@@ -145,8 +160,10 @@ def within_service_radius(db: Session, prof: ProfessionalProfile, lat: float, ln
     if prof.base_location is None or not prof.home_visit_radius_km:
         return False, None
     origin = make_point(lat, lng)
-    row = db.execute(select(
-        ST_Distance(ProfessionalProfile.base_location, origin) / 1000.0,
-        ST_DWithin(ProfessionalProfile.base_location, origin, float(prof.home_visit_radius_km) * 1000),
-    ).where(ProfessionalProfile.id == prof.id)).one()
+    row = db.execute(
+        select(
+            ST_Distance(ProfessionalProfile.base_location, origin) / 1000.0,
+            ST_DWithin(ProfessionalProfile.base_location, origin, float(prof.home_visit_radius_km) * 1000),
+        ).where(ProfessionalProfile.id == prof.id)
+    ).one()
     return bool(row[1]), round(float(row[0]), 2)

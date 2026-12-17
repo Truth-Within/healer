@@ -29,8 +29,13 @@ MAX_ATTEMPTS = 5
 
 
 def deliver_outbox(db: Session, batch: int = 50) -> int:
-    rows = db.execute(select(OutboundMessage).where(OutboundMessage.status == "pending")
-                      .order_by(OutboundMessage.created_at).limit(batch).with_for_update(skip_locked=True)).scalars()
+    rows = db.execute(
+        select(OutboundMessage)
+        .where(OutboundMessage.status == "pending")
+        .order_by(OutboundMessage.created_at)
+        .limit(batch)
+        .with_for_update(skip_locked=True)
+    ).scalars()
     n = 0
     for msg in rows:
         msg.attempts += 1
@@ -51,9 +56,12 @@ def deliver_outbox(db: Session, batch: int = 50) -> int:
 
 
 def due_reminders(db: Session) -> int:
-    rows = db.execute(select(Reminder).where(Reminder.sent_at.is_(None), Reminder.cancelled_at.is_(None),
-                                             Reminder.remind_at <= utcnow())
-                      .limit(200).with_for_update(skip_locked=True)).scalars()
+    rows = db.execute(
+        select(Reminder)
+        .where(Reminder.sent_at.is_(None), Reminder.cancelled_at.is_(None), Reminder.remind_at <= utcnow())
+        .limit(200)
+        .with_for_update(skip_locked=True)
+    ).scalars()
     n = 0
     for r in rows:
         notify(db, r.user_id, "reminder.due", "Reminder", r.title, {"reminder_id": str(r.id)})
@@ -63,9 +71,11 @@ def due_reminders(db: Session) -> int:
 
 
 def expire_ai_actions(db: Session) -> int:
-    res = db.execute(update(AIToolExecution).where(AIToolExecution.status == "pending_confirmation",
-                                                   AIToolExecution.expires_at <= utcnow())
-                     .values(status="expired", decided_at=utcnow()))
+    res = db.execute(
+        update(AIToolExecution)
+        .where(AIToolExecution.status == "pending_confirmation", AIToolExecution.expires_at <= utcnow())
+        .values(status="expired", decided_at=utcnow())
+    )
     return res.rowcount or 0
 
 

@@ -27,9 +27,19 @@ from tests.factories import API, make_ops, register, verified_professional
 
 def _slot(client, pro, hours=48, types=("in_person", "video")):
     start = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=hours)
-    r = client.post(f"{API}/professionals/me/slots", headers=pro["h"], json={"slots": [{
-        "starts_at": start.isoformat(), "ends_at": (start + timedelta(minutes=30)).isoformat(),
-        "consultation_types": list(types)}]})
+    r = client.post(
+        f"{API}/professionals/me/slots",
+        headers=pro["h"],
+        json={
+            "slots": [
+                {
+                    "starts_at": start.isoformat(),
+                    "ends_at": (start + timedelta(minutes=30)).isoformat(),
+                    "consultation_types": list(types),
+                }
+            ]
+        },
+    )
     assert r.status_code == 201, r.text
     return r.json()["created"][0]
 
@@ -78,10 +88,14 @@ def test_emergency_screen_catches_red_flags(text):
     assert safety.screen_input(text).emergency
 
 
-@pytest.mark.parametrize("text", [
-    "I have no chest pain, I just need a dentist", "book a paediatrician for a checkup",
-    "what is a full blood count",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I have no chest pain, I just need a dentist",
+        "book a paediatrician for a checkup",
+        "what is a full blood count",
+    ],
+)
 def test_emergency_screen_does_not_fire_on_routine_requests(text):
     assert not safety.screen_input(text).emergency
 
@@ -96,25 +110,32 @@ def test_emergency_escalates_without_calling_any_model(client):
     assert _count(AIUsage) == 0
 
 
-@pytest.mark.parametrize(("text", "violation"), [
-    ("As your doctor, I recommend rest.", "claims_clinical_role"),
-    ("You probably have malaria.", "diagnosis"),
-    ("You should take 500 mg of paracetamol.", "prescribing"),
-    ("Your appointment is confirmed for Tuesday.", "unconfirmed_action_claim"),
-    ("Dr. Imaginary Person is available tomorrow.", "unknown_professional"),
-])
+@pytest.mark.parametrize(
+    ("text", "violation"),
+    [
+        ("As your doctor, I recommend rest.", "claims_clinical_role"),
+        ("You probably have malaria.", "diagnosis"),
+        ("You should take 500 mg of paracetamol.", "prescribing"),
+        ("Your appointment is confirmed for Tuesday.", "unconfirmed_action_claim"),
+        ("Dr. Imaginary Person is available tomorrow.", "unknown_professional"),
+    ],
+)
 def test_output_guard_blocks_unsafe_claims(text, violation):
     res = safety.guard_output(text, known_names={"Demo Real"}, action_confirmed=False)
     assert violation in res.violations and res.text != text
 
 
 def test_output_guard_allows_known_professionals_and_backend_confirmed_status():
-    res = safety.guard_output("Dr. Demo Real can see you. Your appointment is confirmed.",
-                              known_names={"Dr. Demo Real"}, action_confirmed=True)
+    res = safety.guard_output(
+        "Dr. Demo Real can see you. Your appointment is confirmed.",
+        known_names={"Dr. Demo Real"},
+        action_confirmed=True,
+    )
     assert res.violations == []
 
 
 # --- rules provider end-to-end: search, availability, confirmation ---------------------------------------
+
 
 def test_booking_through_assistant_requires_confirmation(client):
     ops = make_ops(client)
@@ -184,9 +205,16 @@ def test_slot_taken_after_preparation_is_rechecked_on_confirm(client):
     _say(client, pat, conv, "find a doctor")
     _say(client, pat, conv, "availability for option 1")
     action = _say(client, pat, conv, "book time 1 in person")["attachments"]["cards"][0]["action_id"]
-    r = client.post(f"{API}/appointments", headers={**rival["h"], "Idempotency-Key": "rival-booking-0001"},
-                    json={"patient_id": rival["me"]["patient_profile_id"], "slot_id": slot["id"],
-                          "consultation_type": "in_person", "acknowledged_request_not_confirmed": True})
+    r = client.post(
+        f"{API}/appointments",
+        headers={**rival["h"], "Idempotency-Key": "rival-booking-0001"},
+        json={
+            "patient_id": rival["me"]["patient_profile_id"],
+            "slot_id": slot["id"],
+            "consultation_type": "in_person",
+            "acknowledged_request_not_confirmed": True,
+        },
+    )
     assert r.status_code == 201
     r = client.post(f"{API}/ai/actions/{action}/confirm", headers=pat["h"])
     assert r.status_code == 409 and r.json()["error"]["code"] == "slot_unavailable"
@@ -194,8 +222,9 @@ def test_slot_taken_after_preparation_is_rechecked_on_confirm(client):
 
 def test_cannot_open_conversation_for_unrelated_patient(client):
     pat, other = register(client), register(client)
-    r = client.post(f"{API}/ai/conversations", headers=pat["h"],
-                    json={"acting_for_patient_id": other["me"]["patient_profile_id"]})
+    r = client.post(
+        f"{API}/ai/conversations", headers=pat["h"], json={"acting_for_patient_id": other["me"]["patient_profile_id"]}
+    )
     assert r.status_code == 403
 
 
@@ -218,13 +247,22 @@ def test_reminder_created_through_assistant(client):
 
 # --- records require explicit AI consent -----------------------------------------------------------------
 
+
 def _lab_document(user) -> str:
     db = session_factory()()
-    text = (b"Synthetic Lab - DEMO ONLY\nHaemoglobin: 10.2 g/dL (12.0 - 16.0)\nWBC 7.1 x10^9/L 4.0-11.0\n"
-            b"Platelets 480 x10^9/L (150 - 400)\n")
+    text = (
+        b"Synthetic Lab - DEMO ONLY\nHaemoglobin: 10.2 g/dL (12.0 - 16.0)\nWBC 7.1 x10^9/L 4.0-11.0\n"
+        b"Platelets 480 x10^9/L (150 - 400)\n"
+    )
     sf = save_file(db, user["me"]["id"], "medical_document", "labs.txt", text)
-    doc = MedicalDocument(patient_id=user["me"]["patient_profile_id"], file_id=sf.id, category="lab_report",
-                          title="Demo blood test", uploaded_by_user_id=user["me"]["id"], source="patient_upload")
+    doc = MedicalDocument(
+        patient_id=user["me"]["patient_profile_id"],
+        file_id=sf.id,
+        category="lab_report",
+        title="Demo blood test",
+        uploaded_by_user_id=user["me"]["id"],
+        source="patient_upload",
+    )
     db.add(doc)
     db.commit()
     doc_id = str(doc.id)
@@ -240,9 +278,17 @@ def test_lab_report_needs_ai_consent_and_compares_only_with_report_ranges(client
     assert "has not allowed Healer AI" in reply["content"]
     assert _count(AIToolExecution, AIToolExecution.status == "denied") == 1
 
-    r = client.post(f"{API}/consents", headers=pat["h"], json={
-        "patient_id": pat["me"]["patient_profile_id"], "grantee_type": "ai_assistant",
-        "purpose": "Let Healer AI read my documents", "scopes": ["documents"], "duration_days": 30})
+    r = client.post(
+        f"{API}/consents",
+        headers=pat["h"],
+        json={
+            "patient_id": pat["me"]["patient_profile_id"],
+            "grantee_type": "ai_assistant",
+            "purpose": "Let Healer AI read my documents",
+            "scopes": ["documents"],
+            "duration_days": 30,
+        },
+    )
     assert r.status_code == 201, r.text
     reply = _say(client, pat, conv, "show my lab results")
     assert "Demo blood test" in reply["content"]
@@ -256,6 +302,7 @@ def test_lab_report_needs_ai_consent_and_compares_only_with_report_ranges(client
 
 # --- LLM provider adapter (mocked HTTP) -------------------------------------------------------------------
 
+
 class FakeAnthropic:
     def __init__(self, responses):
         self.responses = list(responses)
@@ -268,8 +315,16 @@ class FakeAnthropic:
 
 
 def _msg(content, stop="end_turn", model="claude-opus-5-5"):
-    return 200, {"id": "msg_demo", "type": "message", "role": "assistant", "model": model, "content": content,
-                 "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1200, "output_tokens": 80}}
+    return 200, {
+        "id": "msg_demo",
+        "type": "message",
+        "role": "assistant",
+        "model": model,
+        "content": content,
+        "stop_reason": stop,
+        "stop_sequence": None,
+        "usage": {"input_tokens": 1200, "output_tokens": 80},
+    }
 
 
 def _use_anthropic(settings, monkeypatch, fake):
@@ -282,12 +337,23 @@ def _use_anthropic(settings, monkeypatch, fake):
 def test_anthropic_tool_loop_request_shape_usage_and_cost(client, settings, monkeypatch):
     pro = verified_professional(client, display_name="Demo Mukasa", specialties=("dermatology",))
     pat = register(client)
-    fake = FakeAnthropic([
-        _msg([{"type": "text", "text": "Let me search."},
-              {"type": "tool_use", "id": "toolu_1", "name": "search_verified_professionals",
-               "input": {"specialty": "dermatology"}}], stop="tool_use"),
-        _msg([{"type": "text", "text": "I found Demo Mukasa, a verified medical doctor."}]),
-    ])
+    fake = FakeAnthropic(
+        [
+            _msg(
+                [
+                    {"type": "text", "text": "Let me search."},
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_1",
+                        "name": "search_verified_professionals",
+                        "input": {"specialty": "dermatology"},
+                    },
+                ],
+                stop="tool_use",
+            ),
+            _msg([{"type": "text", "text": "I found Demo Mukasa, a verified medical doctor."}]),
+        ]
+    )
     _use_anthropic(settings, monkeypatch, fake)
     conv = _conv(client, pat)
     reply = _say(client, pat, conv, "I need a skin specialist", location={"lat": 0.3136, "lng": 32.5811})
@@ -314,10 +380,12 @@ def test_anthropic_tool_loop_request_shape_usage_and_cost(client, settings, monk
 
 def test_invented_professional_and_false_booking_claims_are_replaced(client, settings, monkeypatch):
     pat = register(client)
-    fake = FakeAnthropic([
-        _msg([{"type": "text", "text": "Dr. Invented Name is available at 3pm."}]),
-        _msg([{"type": "text", "text": "Done! Your appointment has been booked."}]),
-    ])
+    fake = FakeAnthropic(
+        [
+            _msg([{"type": "text", "text": "Dr. Invented Name is available at 3pm."}]),
+            _msg([{"type": "text", "text": "Done! Your appointment has been booked."}]),
+        ]
+    )
     _use_anthropic(settings, monkeypatch, fake)
     conv = _conv(client, pat)
     r1 = _say(client, pat, conv, "who can see me today?")
@@ -337,11 +405,22 @@ def test_provider_failure_mid_turn_rolls_back_and_falls_back_to_rules(client, se
     pro = verified_professional(client, display_name="Demo Ssali")
     slot = _slot(client, pro)
     pat = register(client)
-    fake = FakeAnthropic([
-        _msg([{"type": "tool_use", "id": "toolu_9", "name": "create_appointment_request",
-               "input": {"slot_id": slot["id"], "consultation_type": "video"}}], stop="tool_use"),
-        (400, {"type": "error", "error": {"type": "invalid_request_error", "message": "synthetic failure"}}),
-    ])
+    fake = FakeAnthropic(
+        [
+            _msg(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_9",
+                        "name": "create_appointment_request",
+                        "input": {"slot_id": slot["id"], "consultation_type": "video"},
+                    }
+                ],
+                stop="tool_use",
+            ),
+            (400, {"type": "error", "error": {"type": "invalid_request_error", "message": "synthetic failure"}}),
+        ]
+    )
     _use_anthropic(settings, monkeypatch, fake)
     reply = _say(client, pat, _conv(client, pat), "please help")
     assert reply["provider"] == "rules"

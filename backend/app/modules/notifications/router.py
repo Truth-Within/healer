@@ -38,11 +38,17 @@ class MarkRead(BaseModel):
 
 
 @router.get("", response_model=NotificationList)
-def list_notifications(limit: int = Query(30, ge=1, le=100), offset: int = Query(0, ge=0), unread_only: bool = False,
-                       p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+def list_notifications(
+    limit: int = Query(30, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    unread_only: bool = False,
+    p: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
     items = service.list_for_user(db, p.id, limit, offset, unread_only)
-    unread = db.execute(select(func.count()).where(Notification.user_id == p.id,
-                                                   Notification.read_at.is_(None))).scalar_one()
+    unread = db.execute(
+        select(func.count()).where(Notification.user_id == p.id, Notification.read_at.is_(None))
+    ).scalar_one()
     return NotificationList(items=[NotificationOut.model_validate(n) for n in items], unread=unread)
 
 
@@ -71,8 +77,13 @@ class ReminderOut(ORMModel):
 
 @reminders_router.get("", response_model=list[ReminderOut])
 def list_reminders(p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    return list(db.execute(select(Reminder).where(Reminder.user_id == p.id, Reminder.cancelled_at.is_(None))
-                           .order_by(Reminder.remind_at)).scalars())
+    return list(
+        db.execute(
+            select(Reminder)
+            .where(Reminder.user_id == p.id, Reminder.cancelled_at.is_(None))
+            .order_by(Reminder.remind_at)
+        ).scalars()
+    )
 
 
 @reminders_router.post("", response_model=ReminderOut, status_code=201)

@@ -30,8 +30,13 @@ class AnthropicProvider:
     def _get_client(self) -> anthropic.Anthropic:
         if self._client is None:
             s = get_settings()
-            self._client = anthropic.Anthropic(api_key=s.anthropic_api_key, base_url=s.anthropic_base_url,
-                                               timeout=60.0, max_retries=2, http_client=self._http_client)
+            self._client = anthropic.Anthropic(
+                api_key=s.anthropic_api_key,
+                base_url=s.anthropic_base_url,
+                timeout=60.0,
+                max_retries=2,
+                http_client=self._http_client,
+            )
         return self._client
 
     @staticmethod
@@ -44,13 +49,20 @@ class AnthropicProvider:
                 # Replay the full native content (including thinking blocks) within a turn; plain text otherwise.
                 out.append({"role": "assistant", "content": item.get("native") or item["text"]})
             else:
-                out.append({"role": "user", "content": [
-                    {"type": "tool_result", "tool_use_id": r.id, "content": r.content, "is_error": r.is_error}
-                    for r in item["results"]]})
+                out.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "tool_result", "tool_use_id": r.id, "content": r.content, "is_error": r.is_error}
+                            for r in item["results"]
+                        ],
+                    }
+                )
         return out
 
-    def complete(self, system: str, transcript: list[dict[str, Any]], tools: list[ToolSpec],
-                 ctx: TurnContext) -> Completion:
+    def complete(
+        self, system: str, transcript: list[dict[str, Any]], tools: list[ToolSpec], ctx: TurnContext
+    ) -> Completion:
         s = get_settings()
         try:
             resp = self._get_client().beta.messages.create(

@@ -27,7 +27,9 @@ def create_app() -> FastAPI:
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
-        CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["authorization", "content-type", "x-client", "idempotency-key", "x-request-id"],
     )
@@ -53,10 +55,28 @@ def create_app() -> FastAPI:
     from app.modules.verification.router import router as verification_router
 
     api = APIRouter(prefix=settings.api_prefix)
-    for r in (auth_router, me_router, patients_router, family_router, consent_router, verification_router,
-              professionals_router, ref_router, facilities_router, discovery_router, appointments_router,
-              notifications_router, records_router, payments_router, messaging_router, referrals_router,
-              ops_router, payments_ops_router, reminders_router, ai_router):
+    for r in (
+        auth_router,
+        me_router,
+        patients_router,
+        family_router,
+        consent_router,
+        verification_router,
+        professionals_router,
+        ref_router,
+        facilities_router,
+        discovery_router,
+        appointments_router,
+        notifications_router,
+        records_router,
+        payments_router,
+        messaging_router,
+        referrals_router,
+        ops_router,
+        payments_ops_router,
+        reminders_router,
+        ai_router,
+    ):
         api.include_router(r)
 
     @api.get("/health", tags=["system"])

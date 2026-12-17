@@ -13,10 +13,16 @@ CHECKS = {k: True for k in ("identity", "qualification", "registration", "licenc
 
 
 def _add_licence(client, pro, days=365, regulator="UMDPC"):
-    return client.post(f"{API}/professionals/me/licences", headers=pro["h"],
-                       data={"regulator_code": regulator, "registration_number": "REG-1",
-                             "expires_on": (date.today() + timedelta(days=days)).isoformat()},
-                       files={"evidence": ("l.pdf", PDF, "application/pdf")})
+    return client.post(
+        f"{API}/professionals/me/licences",
+        headers=pro["h"],
+        data={
+            "regulator_code": regulator,
+            "registration_number": "REG-1",
+            "expires_on": (date.today() + timedelta(days=days)).isoformat(),
+        },
+        files={"evidence": ("l.pdf", PDF, "application/pdf")},
+    )
 
 
 def test_new_professional_is_not_verified_and_not_public(client):
@@ -42,10 +48,16 @@ def test_regulator_must_match_category(client):
 
 def test_evidence_upload_rejects_executables(client):
     pro = register(client, "professional")
-    r = client.post(f"{API}/professionals/me/licences", headers=pro["h"],
-                    data={"regulator_code": "UMDPC", "registration_number": "REG-9",
-                          "expires_on": (date.today() + timedelta(days=30)).isoformat()},
-                    files={"evidence": ("x.pdf", b"MZ\x90\x00\x03\x00\x00\x00", "application/pdf")})
+    r = client.post(
+        f"{API}/professionals/me/licences",
+        headers=pro["h"],
+        data={
+            "regulator_code": "UMDPC",
+            "registration_number": "REG-9",
+            "expires_on": (date.today() + timedelta(days=30)).isoformat(),
+        },
+        files={"evidence": ("x.pdf", b"MZ\x90\x00\x03\x00\x00\x00", "application/pdf")},
+    )
     assert r.json()["error"]["code"] == "unsupported_file_type"
 
 
@@ -57,22 +69,34 @@ def test_full_review_workflow_with_info_request(client, db):
     assert case["status"] == "submitted"
     assert client.post(f"{API}/professionals/me/verification/submit", headers=pro["h"]).status_code == 409
     client.post(f"{API}/ops/verification/cases/{case['id']}/start", headers=ops["h"])
-    r = client.post(f"{API}/ops/verification/cases/{case['id']}/request-info", headers=ops["h"],
-                    json={"note": "Please upload the current practising licence page."})
+    r = client.post(
+        f"{API}/ops/verification/cases/{case['id']}/request-info",
+        headers=ops["h"],
+        json={"note": "Please upload the current practising licence page."},
+    )
     assert r.json()["status"] == "info_required"
     assert client.get(f"{API}/professionals/me", headers=pro["h"]).json()["verification_status"] == "info_required"
     r = client.post(f"{API}/professionals/me/verification/submit", headers=pro["h"])
     assert r.json()["status"] == "pending_review"
     # incomplete checklist is refused
-    r = client.post(f"{API}/ops/verification/cases/{case['id']}/approve", headers=ops["h"],
-                    json={"checks": {"identity": True}, "valid_until": (date.today() + timedelta(days=30)).isoformat()})
+    r = client.post(
+        f"{API}/ops/verification/cases/{case['id']}/approve",
+        headers=ops["h"],
+        json={"checks": {"identity": True}, "valid_until": (date.today() + timedelta(days=30)).isoformat()},
+    )
     assert r.json()["error"]["code"] == "checks_incomplete"
     # cannot outlast the licence
-    r = client.post(f"{API}/ops/verification/cases/{case['id']}/approve", headers=ops["h"],
-                    json={"checks": CHECKS, "valid_until": (date.today() + timedelta(days=900)).isoformat()})
+    r = client.post(
+        f"{API}/ops/verification/cases/{case['id']}/approve",
+        headers=ops["h"],
+        json={"checks": CHECKS, "valid_until": (date.today() + timedelta(days=900)).isoformat()},
+    )
     assert r.json()["error"]["code"] == "invalid_valid_until"
-    r = client.post(f"{API}/ops/verification/cases/{case['id']}/approve", headers=ops["h"],
-                    json={"checks": CHECKS, "valid_until": (date.today() + timedelta(days=200)).isoformat()})
+    r = client.post(
+        f"{API}/ops/verification/cases/{case['id']}/approve",
+        headers=ops["h"],
+        json={"checks": CHECKS, "valid_until": (date.today() + timedelta(days=200)).isoformat()},
+    )
     assert r.status_code == 200
     profile = client.get(f"{API}/professionals/me", headers=pro["h"]).json()
     assert profile["verification_status"] == "verified"
@@ -89,8 +113,11 @@ def test_rejection_records_reason(client):
     _add_licence(client, pro)
     case = client.post(f"{API}/professionals/me/verification/submit", headers=pro["h"]).json()
     client.post(f"{API}/ops/verification/cases/{case['id']}/start", headers=ops["h"])
-    r = client.post(f"{API}/ops/verification/cases/{case['id']}/reject", headers=ops["h"],
-                    json={"reason": "Registration number not found with council"})
+    r = client.post(
+        f"{API}/ops/verification/cases/{case['id']}/reject",
+        headers=ops["h"],
+        json={"reason": "Registration number not found with council"},
+    )
     assert r.json()["status"] == "rejected"
     assert client.get(f"{API}/professionals/me", headers=pro["h"]).json()["verification_status"] == "rejected"
 
@@ -99,14 +126,20 @@ def test_suspension_blocks_bookings_and_reinstatement(client):
     pro = verified_professional(client)
     pid = pro["profile"]["id"]
     ops = pro["ops"]
-    r = client.post(f"{API}/ops/verification/professional/{pid}/suspend", headers=ops["h"],
-                    json={"reason": "Complaint under investigation"})
+    r = client.post(
+        f"{API}/ops/verification/professional/{pid}/suspend",
+        headers=ops["h"],
+        json={"reason": "Complaint under investigation"},
+    )
     assert r.status_code == 200
     me = client.get(f"{API}/professionals/me", headers=pro["h"]).json()
     assert me["verification_status"] == "suspended" and me["accepting_bookings"] is False
     assert client.get(f"{API}/professionals/{pid}").status_code == 404
-    r = client.post(f"{API}/ops/verification/professional/{pid}/reinstate", headers=ops["h"],
-                    json={"reason": "Investigation closed"})
+    r = client.post(
+        f"{API}/ops/verification/professional/{pid}/reinstate",
+        headers=ops["h"],
+        json={"reason": "Investigation closed"},
+    )
     assert r.status_code == 200
     assert client.get(f"{API}/professionals/me", headers=pro["h"]).json()["verification_status"] == "verified"
 
@@ -134,22 +167,37 @@ def test_pharmacist_verification_disabled_pending_research(client):
 def test_facility_registration_and_verification(client):
     admin = register(client)
     ops = make_ops(client)
-    r = client.post(f"{API}/facilities", headers=admin["h"], json={
-        "name": "Demo Clinic", "legal_name": "Demo Clinic Ltd", "category": "clinic", "address": "Plot 1, Kampala",
-        "location": {"lat": 0.33, "lng": 32.58}, "operating_hours": {"mon": {"open": "08:00", "close": "17:00"}}})
+    r = client.post(
+        f"{API}/facilities",
+        headers=admin["h"],
+        json={
+            "name": "Demo Clinic",
+            "legal_name": "Demo Clinic Ltd",
+            "category": "clinic",
+            "address": "Plot 1, Kampala",
+            "location": {"lat": 0.33, "lng": 32.58},
+            "operating_hours": {"mon": {"open": "08:00", "close": "17:00"}},
+        },
+    )
     assert r.status_code == 201
     fid = r.json()["id"]
     assert client.get(f"{API}/facilities/{fid}").status_code == 404  # not public until verified
     h = admin["h"]  # roles are read from the database per request, so the new role applies immediately
     r = client.post(f"{API}/facilities/{fid}/verification/submit", headers=h)
     assert r.json()["error"]["code"] == "licence_required"
-    client.patch(f"{API}/facilities/{fid}", headers=h, json={
-        "licence_number": "FAC-001", "licence_expires_on": (date.today() + timedelta(days=365)).isoformat()})
+    client.patch(
+        f"{API}/facilities/{fid}",
+        headers=h,
+        json={"licence_number": "FAC-001", "licence_expires_on": (date.today() + timedelta(days=365)).isoformat()},
+    )
     case = client.post(f"{API}/facilities/{fid}/verification/submit", headers=h).json()
     client.post(f"{API}/ops/verification/cases/{case['id']}/start", headers=ops["h"])
     checks = {k: True for k in ("legal_entity", "facility_licence", "licence_validity", "location", "services_scope")}
-    r = client.post(f"{API}/ops/verification/cases/{case['id']}/approve", headers=ops["h"],
-                    json={"checks": checks, "valid_until": (date.today() + timedelta(days=300)).isoformat()})
+    r = client.post(
+        f"{API}/ops/verification/cases/{case['id']}/approve",
+        headers=ops["h"],
+        json={"checks": checks, "valid_until": (date.today() + timedelta(days=300)).isoformat()},
+    )
     assert r.status_code == 200
     assert client.get(f"{API}/facilities/{fid}").json()["verification_status"] == "verified"
     # verified facility cannot silently change licence details
@@ -162,21 +210,27 @@ def test_facility_registration_and_verification(client):
 
 def test_family_dependant_and_adult_consent(client):
     parent = register(client)
-    r = client.post(f"{API}/family/dependants", headers=parent["h"],
-                    json={"full_name": "Demo Child",
-                          "date_of_birth": (date.today() - timedelta(days=365 * 5)).isoformat()})
+    r = client.post(
+        f"{API}/family/dependants",
+        headers=parent["h"],
+        json={"full_name": "Demo Child", "date_of_birth": (date.today() - timedelta(days=365 * 5)).isoformat()},
+    )
     assert r.status_code == 201
     child_id = r.json()["patient_id"]
     ids = [x["id"] for x in client.get(f"{API}/patients", headers=parent["h"]).json()]
     assert child_id in ids
     # an adult cannot be added as a dependant
-    r = client.post(f"{API}/family/dependants", headers=parent["h"],
-                    json={"full_name": "Demo Adult", "date_of_birth": "1970-01-01"})
+    r = client.post(
+        f"{API}/family/dependants", headers=parent["h"], json={"full_name": "Demo Adult", "date_of_birth": "1970-01-01"}
+    )
     assert r.json()["error"]["code"] == "adult_requires_consent"
     # requesting access to another adult grants nothing until they accept
     adult = register(client)
-    r = client.post(f"{API}/family/request-access", headers=parent["h"],
-                    json={"identifier": adult["email"], "relationship_label": "parent", "scopes": ["appointments"]})
+    r = client.post(
+        f"{API}/family/request-access",
+        headers=parent["h"],
+        json={"identifier": adult["email"], "relationship_label": "parent", "scopes": ["appointments"]},
+    )
     assert r.json()["status"] == "pending"
     adult_pid = adult["me"]["patient_profile_id"]
     assert client.get(f"{API}/patients/{adult_pid}", headers=parent["h"]).status_code == 403
@@ -200,15 +254,32 @@ def test_consent_grant_and_revoke(client):
     pro = verified_professional(client)
     pat = register(client)
     pid = pat["me"]["patient_profile_id"]
-    r = client.post(f"{API}/consents", headers=pat["h"], json={
-        "patient_id": pid, "grantee_type": "professional", "grantee_id": pro["profile"]["id"],
-        "purpose": "Review my lab report", "scopes": ["documents"], "duration_days": 7})
+    r = client.post(
+        f"{API}/consents",
+        headers=pat["h"],
+        json={
+            "patient_id": pid,
+            "grantee_type": "professional",
+            "grantee_id": pro["profile"]["id"],
+            "purpose": "Review my lab report",
+            "scopes": ["documents"],
+            "duration_days": 7,
+        },
+    )
     assert r.status_code == 201 and r.json()["active"] is True
     r = client.post(f"{API}/consents/{r.json()['id']}/revoke", headers=pat["h"])
     assert r.json()["active"] is False
     # cannot consent to an unverified professional
     unverified = register(client, "professional")
-    r = client.post(f"{API}/consents", headers=pat["h"], json={
-        "patient_id": pid, "grantee_type": "professional", "grantee_id": unverified["me"]["professional_id"],
-        "purpose": "x x x", "scopes": ["documents"]})
+    r = client.post(
+        f"{API}/consents",
+        headers=pat["h"],
+        json={
+            "patient_id": pid,
+            "grantee_type": "professional",
+            "grantee_id": unverified["me"]["professional_id"],
+            "purpose": "x x x",
+            "scopes": ["documents"],
+        },
+    )
     assert r.json()["error"]["code"] == "invalid_grantee"
