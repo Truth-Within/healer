@@ -163,7 +163,8 @@ def test_facility_registration_and_verification(client):
 def test_family_dependant_and_adult_consent(client):
     parent = register(client)
     r = client.post(f"{API}/family/dependants", headers=parent["h"],
-                    json={"full_name": "Demo Child", "date_of_birth": (date.today() - timedelta(days=365 * 5)).isoformat()})
+                    json={"full_name": "Demo Child",
+                          "date_of_birth": (date.today() - timedelta(days=365 * 5)).isoformat()})
     assert r.status_code == 201
     child_id = r.json()["patient_id"]
     ids = [x["id"] for x in client.get(f"{API}/patients", headers=parent["h"]).json()]
