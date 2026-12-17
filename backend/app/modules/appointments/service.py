@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import any_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -130,7 +130,7 @@ def open_slots(db: Session, prof_id: uuid.UUID, start: datetime, end: datetime,
         AppointmentSlot.professional_id == prof_id, AppointmentSlot.status == SlotStatus.OPEN,
         AppointmentSlot.starts_at > max(start, utcnow() + MIN_LEAD), AppointmentSlot.starts_at < end)
     if consultation_type:
-        q = q.where(AppointmentSlot.consultation_types.any(consultation_type))
+        q = q.where(consultation_type == any_(AppointmentSlot.consultation_types))
     return list(db.execute(q.order_by(AppointmentSlot.starts_at).limit(limit)).scalars())
 
 

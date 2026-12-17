@@ -47,3 +47,22 @@ class OutboundMessage(UUIDPk, Base):
     provider: Mapped[str | None] = mapped_column(String(30))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Reminder(UUIDPk, Base):
+    """A user-created follow-up reminder (also creatable through Healer AI). Delivered by the worker."""
+
+    __tablename__ = "reminders"
+    __table_args__ = (
+        check_in("created_via", ["app", "ai_assistant"]),
+        Index("ix_reminders_due", "remind_at", postgresql_where=text("sent_at IS NULL AND cancelled_at IS NULL")),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("patient_profiles.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    remind_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_via: Mapped[str] = mapped_column(String(20), server_default="app")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

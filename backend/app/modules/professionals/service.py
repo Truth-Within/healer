@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import any_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Forbidden, NotFound
@@ -47,7 +47,7 @@ def require_own_profile(db: Session, user_id: uuid.UUID) -> ProfessionalProfile:
 
 
 def regulator_for_category(db: Session, category: str) -> list[Regulator]:
-    return list(db.execute(select(Regulator).where(Regulator.categories.any(category))).scalars())
+    return list(db.execute(select(Regulator).where(category == any_(Regulator.categories))).scalars())
 
 
 def validate_specialties(values: list[str]) -> list[str]:

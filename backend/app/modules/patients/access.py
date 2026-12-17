@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import any_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_factory, utcnow
@@ -59,7 +59,7 @@ def has_active_consent(
         ConsentRecord.grantee_type == grantee_type,
         ConsentRecord.revoked_at.is_(None),
         or_(ConsentRecord.expires_at.is_(None), ConsentRecord.expires_at > now),
-        ConsentRecord.scopes.any(scope),
+        scope == any_(ConsentRecord.scopes),
     )
     q = q.where(ConsentRecord.grantee_id.is_(None)) if grantee_id is None else q.where(
         ConsentRecord.grantee_id == grantee_id)

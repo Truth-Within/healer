@@ -7,7 +7,7 @@ from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func,
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, UUIDPk
+from app.core.db import Base, UUIDPk, utcnow
 from app.core.types import check_in
 
 
@@ -36,7 +36,8 @@ class AIMessage(UUIDPk, Base):
     safety: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     attachments: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))  # cards, actions
     provider: Mapped[str | None] = mapped_column(String(30))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Python-side default: several messages are written in one transaction, where now() would tie.
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
 
 
 class AIToolExecution(UUIDPk, Base):

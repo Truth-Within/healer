@@ -56,7 +56,9 @@ class Settings(BaseSettings):
     # Healer AI. Providers are tried in order; "rules" is the deterministic offline provider.
     ai_providers: list[str] = Field(default_factory=lambda: ["rules"])
     anthropic_api_key: str | None = None
-    anthropic_model: str = "claude-sonnet-5-5"
+    anthropic_model: str = "claude-opus-5-5"
+    anthropic_effort: str = "medium"
+    anthropic_max_tokens: int = 8000
     anthropic_base_url: str = "https://api.anthropic.com"
     openai_api_key: str | None = None
     openai_model: str | None = None

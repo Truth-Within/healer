@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from geoalchemy2.functions import ST_Distance, ST_DWithin
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import and_, any_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
@@ -57,18 +57,18 @@ def search_professionals(
     if available_to:
         slot_conds.append(AppointmentSlot.starts_at < available_to)
     if consultation_type:
-        slot_conds.append(AppointmentSlot.consultation_types.any(consultation_type))
+        slot_conds.append(consultation_type == any_(AppointmentSlot.consultation_types))
     next_slot = select(func.min(AppointmentSlot.starts_at)).where(and_(*slot_conds)).correlate(P).scalar_subquery()
 
     conds = [P.verification_status == VerificationStatus.VERIFIED, P.accepting_bookings.is_(True)]
     if category:
         conds.append(P.category == category)
     if specialty:
-        conds.append(P.specialties.any(specialty))
+        conds.append(specialty == any_(P.specialties))
     if language:
-        conds.append(P.languages.any(language))
+        conds.append(language == any_(P.languages))
     if consultation_type:
-        conds.append(P.consultation_types.any(consultation_type))
+        conds.append(consultation_type == any_(P.consultation_types))
     if max_fee is not None:
         conds.append(or_(P.fee_amount.is_(None), P.fee_amount <= max_fee))
     if text:
