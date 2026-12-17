@@ -22,5 +22,14 @@ class GeoPoint(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
 
-    def wkt(self) -> str:
-        return f"SRID=4326;POINT({self.lng} {self.lat})"
+    def wkt(self):
+        from app.core.geo import make_point
+
+        return make_point(self.lat, self.lng)
+
+    @classmethod
+    def from_geography(cls, value) -> GeoPoint | None:
+        from app.core.geo import point_coords
+
+        c = point_coords(value)
+        return cls(lat=c[0], lng=c[1]) if c else None

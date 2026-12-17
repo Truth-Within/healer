@@ -4,7 +4,6 @@ import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends
-from geoalchemy2.shape import to_shape
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -141,10 +140,7 @@ def _hours(h: dict) -> dict:
 def serialize(db: Session, f: Facility, admin: bool = False, distance_km: float | None = None):
     services = db.execute(select(FacilityService).where(FacilityService.facility_id == f.id)
                           .order_by(FacilityService.name)).scalars().all()
-    loc = None
-    if f.location is not None:
-        pt = to_shape(f.location)
-        loc = GeoPoint(lat=pt.y, lng=pt.x)
+    loc = GeoPoint.from_geography(f.location)
     data = dict(id=f.id, name=f.name, category=f.category, address=f.address, district=f.district, location=loc,
                 phone=f.phone, email=f.email, operating_hours=f.operating_hours or {}, description=f.description,
                 verification_status=f.verification_status, verified_until=f.verified_until,

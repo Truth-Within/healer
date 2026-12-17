@@ -4,7 +4,6 @@ import uuid
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from geoalchemy2.shape import to_shape
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -32,10 +31,7 @@ LANGUAGE_CODES = {"en", "lg", "sw", "nyn", "luo", "xog", "ach", "fr", "ar"}
 
 
 def point_of(geog) -> s.GeoPoint | None:
-    if geog is None:
-        return None
-    pt = to_shape(geog)
-    return s.GeoPoint(lat=pt.y, lng=pt.x)
+    return s.GeoPoint.from_geography(geog)
 
 
 def serialize(db: Session, prof: ProfessionalProfile, private: bool = False, **extra):

@@ -4,7 +4,6 @@ import uuid
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends
-from geoalchemy2.shape import to_shape
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -184,11 +183,8 @@ def update_patient(patient_id: uuid.UUID, body: PatientUpdate, p: Principal = De
 
 
 def _addr_out(a: SavedAddress) -> AddressOut:
-    loc = None
-    if a.location is not None:
-        pt = to_shape(a.location)
-        loc = GeoPoint(lat=pt.y, lng=pt.x)
-    return AddressOut(id=a.id, label=a.label, address_text=a.address_text, location=loc, is_default=a.is_default)
+    return AddressOut(id=a.id, label=a.label, address_text=a.address_text,
+                      location=GeoPoint.from_geography(a.location), is_default=a.is_default)
 
 
 @router.get("/{patient_id}/addresses", response_model=list[AddressOut])
