@@ -118,7 +118,7 @@ class AffiliationIn(BaseModel):
     position: str | None = Field(default=None, max_length=120)
 
 
-class AffiliationOut(BaseModel):
+class FacilityAffiliationOut(BaseModel):
     id: uuid.UUID
     facility_id: uuid.UUID
     facility_name: str
@@ -256,16 +256,16 @@ def add_member(facility_id: uuid.UUID, body: MemberIn, p: Principal = Depends(ge
     return Ok()
 
 
-def _aff_out(db: Session, a: FacilityAffiliation) -> AffiliationOut:
+def _aff_out(db: Session, a: FacilityAffiliation) -> FacilityAffiliationOut:
     f = db.get(Facility, a.facility_id)
     prof = db.get(ProfessionalProfile, a.professional_id)
-    return AffiliationOut(id=a.id, facility_id=a.facility_id, facility_name=f.name if f else "?",
+    return FacilityAffiliationOut(id=a.id, facility_id=a.facility_id, facility_name=f.name if f else "?",
                           professional_id=a.professional_id, professional_name=prof.display_name if prof else "?",
                           position=a.position, facility_confirmed=a.facility_confirmed,
                           professional_confirmed=a.professional_confirmed, active=a.is_active)
 
 
-@router.post("/{facility_id}/affiliations", response_model=AffiliationOut, status_code=201)
+@router.post("/{facility_id}/affiliations", response_model=FacilityAffiliationOut, status_code=201)
 def invite_professional(facility_id: uuid.UUID, body: AffiliationIn, p: Principal = Depends(get_principal),
                         db: Session = Depends(get_db)):
     require_member(db, p, facility_id, admin=True)
@@ -287,7 +287,7 @@ def invite_professional(facility_id: uuid.UUID, body: AffiliationIn, p: Principa
     return _aff_out(db, a)
 
 
-@router.get("/{facility_id}/affiliations", response_model=list[AffiliationOut])
+@router.get("/{facility_id}/affiliations", response_model=list[FacilityAffiliationOut])
 def facility_affiliations(facility_id: uuid.UUID, p: Principal = Depends(get_principal),
                           db: Session = Depends(get_db)):
     require_member(db, p, facility_id)
@@ -295,14 +295,14 @@ def facility_affiliations(facility_id: uuid.UUID, p: Principal = Depends(get_pri
     return [_aff_out(db, a) for a in rows]
 
 
-@router.get("/affiliations/mine", response_model=list[AffiliationOut], tags=["professionals"])
+@router.get("/affiliations/mine", response_model=list[FacilityAffiliationOut], tags=["professionals"])
 def my_affiliations(p: Principal = Depends(require_roles(Role.PROFESSIONAL)), db: Session = Depends(get_db)):
     prof = require_own_profile(db, p.id)
     rows = db.execute(select(FacilityAffiliation).where(FacilityAffiliation.professional_id == prof.id)).scalars()
     return [_aff_out(db, a) for a in rows]
 
 
-@router.post("/affiliations/{affiliation_id}/{decision}", response_model=AffiliationOut, tags=["professionals"])
+@router.post("/affiliations/{affiliation_id}/{decision}", response_model=FacilityAffiliationOut, tags=["professionals"])
 def respond_affiliation(affiliation_id: uuid.UUID, decision: str,
                         p: Principal = Depends(require_roles(Role.PROFESSIONAL)), db: Session = Depends(get_db)):
     if decision not in ("accept", "end"):

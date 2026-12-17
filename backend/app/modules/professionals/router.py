@@ -61,7 +61,7 @@ def serialize(db: Session, prof: ProfessionalProfile, private: bool = False, **e
         regulators=sorted({regs.get(lic.regulator_code, lic.regulator_code) for lic in licences
                            if private or lic.reviewer_confirmed_at}),
         licences=lic_out,
-        affiliations=[s.AffiliationOut(facility_id=a.facility_id, facility_name=name, position=a.position)
+        affiliations=[s.ProfessionalAffiliationOut(facility_id=a.facility_id, facility_name=name, position=a.position)
                       for a, name in affs],
         **extra,
     )

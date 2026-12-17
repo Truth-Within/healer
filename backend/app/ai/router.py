@@ -46,7 +46,7 @@ class ConversationOut(ORMModel):
     created_at: datetime
 
 
-class MessageOut(ORMModel):
+class AIMessageOut(ORMModel):
     id: uuid.UUID
     role: str
     content: str
@@ -57,10 +57,10 @@ class MessageOut(ORMModel):
 
 
 class ConversationDetail(ConversationOut):
-    messages: list[MessageOut]
+    messages: list[AIMessageOut]
 
 
-class MessageIn(BaseModel):
+class AIMessageIn(BaseModel):
     text: str = Field(min_length=1, max_length=service.MAX_MESSAGE_CHARS)
     location: GeoPoint | None = None  # sent only when the user chose to share it for this message
 
@@ -97,8 +97,8 @@ def delete_conversation(conversation_id: uuid.UUID, p: Principal = Depends(get_p
     db.delete(conv)
 
 
-@router.post("/conversations/{conversation_id}/messages", response_model=list[MessageOut])
-def send_message(conversation_id: uuid.UUID, body: MessageIn, p: Principal = Depends(get_principal),
+@router.post("/conversations/{conversation_id}/messages", response_model=list[AIMessageOut])
+def send_message(conversation_id: uuid.UUID, body: AIMessageIn, p: Principal = Depends(get_principal),
                  db: Session = Depends(get_db)) -> list[AIMessage]:
     loc = (body.location.lat, body.location.lng) if body.location else None
     return service.send_message(db, p.user, conversation_id, body.text, loc)

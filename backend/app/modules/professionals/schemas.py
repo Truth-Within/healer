@@ -27,7 +27,7 @@ class QualificationOut(ORMModel):
     has_evidence: bool
 
 
-class AffiliationOut(BaseModel):
+class ProfessionalAffiliationOut(BaseModel):
     facility_id: uuid.UUID
     facility_name: str
     position: str | None
@@ -53,7 +53,7 @@ class ProfessionalPublic(BaseModel):
     accepting_bookings: bool
     regulators: list[str]
     licences: list[LicenceOut]
-    affiliations: list[AffiliationOut]
+    affiliations: list[ProfessionalAffiliationOut]
     distance_km: float | None = None
     next_available: str | None = None
 

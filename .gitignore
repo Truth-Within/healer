@@ -29,3 +29,8 @@ test-results/
 *.sqlite
 *.db
 *.dump
+# web
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts

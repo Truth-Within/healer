@@ -28,7 +28,7 @@ router = APIRouter(tags=["verification"])
 REVIEWERS = (Role.OPS_VERIFIER, Role.OPS_ADMIN)
 
 
-class EventOut(ORMModel):
+class VerificationEventOut(ORMModel):
     action: str
     from_status: str | None
     to_status: str
@@ -49,7 +49,7 @@ class CaseOut(ORMModel):
 
 
 class CaseWithEvents(CaseOut):
-    events: list[EventOut]
+    events: list[VerificationEventOut]
 
 
 class QueueItem(CaseOut):
@@ -74,7 +74,7 @@ class StatusBody(BaseModel):
 
 def _history(db, stype, sid) -> list[CaseWithEvents]:
     return [CaseWithEvents(**CaseOut.model_validate(c).model_dump(),
-                           events=[EventOut.model_validate(e) for e in evs])
+                           events=[VerificationEventOut.model_validate(e) for e in evs])
             for c, evs in service.history(db, stype, sid)]
 
 

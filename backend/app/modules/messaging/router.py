@@ -31,11 +31,11 @@ OPEN_STATUSES = (AppointmentStatus.REQUESTED, AppointmentStatus.CHANGE_PROPOSED,
 FOLLOW_UP_WINDOW = timedelta(days=14)
 
 
-class MessageIn(BaseModel):
+class AppointmentMessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
 
 
-class MessageOut(ORMModel):
+class AppointmentMessageOut(ORMModel):
     id: uuid.UUID
     sender_user_id: uuid.UUID
     body: str
@@ -50,7 +50,7 @@ def _appointment(db: Session, p: Principal, appointment_id: uuid.UUID) -> tuple[
     return appt, appts.assert_participant(db, p.user, appt)
 
 
-@router.get("/appointments/{appointment_id}/messages", response_model=list[MessageOut])
+@router.get("/appointments/{appointment_id}/messages", response_model=list[AppointmentMessageOut])
 def list_messages(appointment_id: uuid.UUID, p: Principal = Depends(get_principal),
                   db: Session = Depends(get_db)) -> list[Message]:
     appt, _ = _appointment(db, p, appointment_id)
@@ -60,8 +60,8 @@ def list_messages(appointment_id: uuid.UUID, p: Principal = Depends(get_principa
                            .order_by(Message.created_at)).scalars())
 
 
-@router.post("/appointments/{appointment_id}/messages", response_model=MessageOut, status_code=201)
-def send_message(appointment_id: uuid.UUID, body: MessageIn, p: Principal = Depends(get_principal),
+@router.post("/appointments/{appointment_id}/messages", response_model=AppointmentMessageOut, status_code=201)
+def send_message(appointment_id: uuid.UUID, body: AppointmentMessageIn, p: Principal = Depends(get_principal),
                  db: Session = Depends(get_db)) -> Message:
     enforce(f"msg:{p.id}", 60, 3600)
     appt, side = _appointment(db, p, appointment_id)

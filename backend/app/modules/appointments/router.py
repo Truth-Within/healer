@@ -106,7 +106,7 @@ class OutcomeBody(BaseModel):
     outcome: Literal["completed", "no_show"]
 
 
-class EventOut(ORMModel):
+class AppointmentEventOut(ORMModel):
     from_status: str | None
     to_status: str
     note: str | None
@@ -139,7 +139,7 @@ class AppointmentOut(BaseModel):
     created_at: datetime
     payment_status: str | None
     viewer_side: str
-    events: list[EventOut] = []
+    events: list[AppointmentEventOut] = []
 
 
 class WaitlistIn(BaseModel):
@@ -168,7 +168,7 @@ def serialize(db: Session, a: Appointment, side: str, with_events: bool = False)
                      .order_by(Payment.created_at.desc()).limit(1)).scalar()
     events = []
     if with_events:
-        events = [EventOut.model_validate(e) for e in db.execute(
+        events = [AppointmentEventOut.model_validate(e) for e in db.execute(
             select(AppointmentEvent).where(AppointmentEvent.appointment_id == a.id)
             .order_by(AppointmentEvent.created_at)).scalars()]
     assert slot and prof and pat

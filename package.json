@@ -1,0 +1,14 @@
+{
+  "name": "healer",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "types:generate": "pnpm --filter @healer/shared-types generate",
+    "web:dev": "pnpm --filter @healer/web dev",
+    "web:build": "pnpm --filter @healer/web build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test"
+  },
+  "engines": { "node": ">=22" }
+}
