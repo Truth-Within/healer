@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 import geoalchemy2  # noqa: F401
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = '0002'

@@ -39,10 +39,12 @@ def create_app() -> FastAPI:
     from app.modules.identity.router import me_router
     from app.modules.identity.router import router as auth_router
     from app.modules.messaging.router import router as messaging_router
+    from app.modules.notifications.router import reminders_router
     from app.modules.notifications.router import router as notifications_router
     from app.modules.ops.router import router as ops_router
     from app.modules.patients.router import consent_router, family_router
     from app.modules.patients.router import router as patients_router
+    from app.modules.payments.router import ops_router as payments_ops_router
     from app.modules.payments.router import router as payments_router
     from app.modules.professionals.router import ref_router
     from app.modules.professionals.router import router as professionals_router
@@ -54,7 +56,7 @@ def create_app() -> FastAPI:
     for r in (auth_router, me_router, patients_router, family_router, consent_router, verification_router,
               professionals_router, ref_router, facilities_router, discovery_router, appointments_router,
               notifications_router, records_router, payments_router, messaging_router, referrals_router,
-              ops_router, ai_router):
+              ops_router, payments_ops_router, reminders_router, ai_router):
         api.include_router(r)
 
     @api.get("/health", tags=["system"])
