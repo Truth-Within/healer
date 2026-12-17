@@ -1,7 +1,7 @@
 # Progress
 
-Last updated: 2026-12-17. All results below come from commands actually run in the development container; nothing
-here is projected. "Push" status is at the end.
+Last updated: 2026-12-17. All results below come from commands actually run, in the development container or (for CI)
+on GitHub; nothing here is projected. Publication status is at the end.
 
 ## Summary of verification (latest run)
 
@@ -18,7 +18,7 @@ here is projected. "Push" status is at the end.
 | Mobile bundle | `expo export --platform android` | bundled (621 modules, Hermes); not run on a device |
 | Docker images | API and web images built | built (see note) |
 | Compose stack | db, redis, api, worker, web | API ready, web pages 200, `/api` proxied, worker clean |
-| CI | `.github/workflows/ci.yml` | written; **not yet run on GitHub** (repository not pushed) |
+| CI on GitHub | `.github/workflows/ci.yml`, run 49969593412 on `10eda2d` | **success**: `backend`, `web`, `docker` jobs all passed |
 
 Docker note: in this sandbox, containers cannot reach the network without the sandbox's proxy CA, so images were built
 from temporary copies of the Dockerfiles that add that CA (kept outside the repo). The committed Dockerfiles are
@@ -86,7 +86,7 @@ effect-cleanup crash found by E2E was fixed). Expo app with login, discovery, bo
 clean.
 
 ### Phase 13 — Release preparation ✅ / blocked
-All required documentation written (see README index). **Push to GitHub blocked** — see below.
+All required documentation written (see README index). Published to GitHub and CI passed — see below.
 
 ## Launch blockers
 These must be resolved before any real patient uses HEALER:
@@ -104,11 +104,23 @@ These must be resolved before any real patient uses HEALER:
 8. **Mobile**: device testing, home-visit address/pin flow, store builds.
 
 ## Next tasks (engineering)
-Run CI on GitHub once pushed; erasure/retention jobs; MFA enforcement; CSP; mobile home-visit flow; i18n framework
+Erasure/retention jobs; MFA enforcement; CSP; mobile home-visit flow; i18n framework
 for web/mobile; live AI evaluation harness; staging environment.
 
-## GitHub push status
-**Not pushed.** The target repository `Truth-Within/healer` does not exist or is not accessible to this session:
-creating it via the API returned HTTP 403, and attaching it returned "not found or no access". No remote is
-configured. Steps for the owner: create a **private** repository `Truth-Within/healer` (empty, no README), give the
-Claude GitHub App access to it, then ask for the push to be retried.
+## GitHub publication status
+**Published.** Repository: https://github.com/Truth-Within/healer, branch `main`.
+
+- The first attempts were blocked: creating the repository from the session returned HTTP 403, and pushes were refused
+  until the owner created the repository and linked the Claude GitHub App to their Claude account.
+- Before publishing, a secret scan of all 14 commits found no keys, tokens, personal contact details, `.env` files,
+  private keys, database dumps or build output. Only `.env.example` (placeholders) is included.
+- The 14 existing commits were published with a normal push (no force) to an empty remote. The latest published commit
+  was `10eda2d`, and GitHub's `main` matched the local commit hash.
+- Local `main` was in sync with `origin/main` after the push.
+- GitHub Actions run 49969593412 on `10eda2d` completed with **success**: `backend` (ruff, pytest with PostGIS,
+  `alembic check`, pip-audit), `web` (typecheck, build, pnpm audit) and `docker` (both images) all passed.
+- **Visibility:** the owner intends the repository to be **private**. At the last check (2026-12-17) GitHub reported
+  it as **public**. It was made public while push access was being fixed, and this session cannot change repository
+  settings. The owner needs to switch it to private (Settings → General → Change visibility).
+
+Publication does not change the launch blockers above: HEALER remains a pre-release MVP with synthetic data only.
