@@ -88,7 +88,7 @@ export default function ProfessionalPage() {
           </select>
           {isRemote(ctype || bookableTypes[0]) && <p className="muted">{REMOTE_CALL_NOTE}</p>}
           {slot.consultation_types.includes("home_visit") && (
-            <p className="muted">Home visits need an address and map pin — available in the mobile app.</p>
+            <p className="muted">Home visits need an address and map pin. Booking them in the app is not available yet.</p>
           )}
           <label htmlFor="rs">Reason for visit (optional)</label>
           <textarea id="rs" value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} />

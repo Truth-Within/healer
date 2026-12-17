@@ -25,3 +25,7 @@ Phases follow the master directive, re-ordered only where dependencies require. 
 ## Explicitly out of MVP (documented boundaries, not faked)
 Live payment providers, SMS gateway, video/audio sessions, speech, OCR of images, insurance, inventory, automated
 regulator verification, validated non-English translations.
+
+## Status (2026-12-17)
+Phases 0–12 and W are complete; M is a working foundation not yet run on a device; 13 is complete except the GitHub
+push, which is blocked on repository access. Details, test results and launch blockers: `PROGRESS.md`.
