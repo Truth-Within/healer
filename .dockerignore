@@ -1,0 +1,9 @@
+**/node_modules
+**/.next
+**/.expo
+backend
+apps/mobile
+docs
+.git
+**/.env
+**/.env.*

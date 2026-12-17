@@ -10,5 +10,12 @@
     "lint": "pnpm -r lint",
     "test": "pnpm -r test"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "pnpm": {
+    "overrides": {
+      "@expo/fingerprint>minimatch": "^11.0.8"
+    }
+  }
 }

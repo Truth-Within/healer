@@ -1,0 +1,55 @@
+# Local development stack. Development credentials only — never use these values in staging or production.
+name: healer
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: healer
+      POSTGRES_PASSWORD: healer_dev_only
+      POSTGRES_DB: healer_dev
+    ports: ["5432:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U healer -d healer_dev"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build: ../../backend
+    env_file: ../../.env
+    environment:
+      HEALER_DATABASE_URL: postgresql+psycopg://healer:healer_dev_only@db:5432/healer_dev
+      HEALER_REDIS_URL: redis://redis:6379/0
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports: ["8000:8000"]
+    volumes: [files:/app/var/files]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    build: ../../backend
+    env_file: ../../.env
+    environment:
+      HEALER_DATABASE_URL: postgresql+psycopg://healer:healer_dev_only@db:5432/healer_dev
+      HEALER_REDIS_URL: redis://redis:6379/0
+    command: python -m app.worker
+    volumes: [files:/app/var/files]
+    depends_on: [api]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      HEALER_API_ORIGIN: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  db-data:
+  files:

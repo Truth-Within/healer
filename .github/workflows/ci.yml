@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: healer
+          # CI-only throwaway database; not a real credential.
+          POSTGRES_PASSWORD: healer_dev_only
+          POSTGRES_DB: healer_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U healer"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      HEALER_DATABASE_URL: postgresql+psycopg://healer:healer_dev_only@localhost:5432/healer_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      - run: uv python install 3.13
+      - run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Tests
+        run: uv run pytest -q
+      - name: Migrations are in sync with models
+        run: uv run alembic upgrade head && uv run alembic check
+      - name: Dependency audit
+        run: uv export --frozen --no-dev --no-hashes --format requirements-txt > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck (web, mobile, shared types)
+        run: pnpm -r typecheck
+      - name: Build web
+        run: pnpm --filter @healer/web build
+      - name: Dependency audit
+        run: pnpm audit --prod
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t healer-api:ci backend
+      - run: docker build -f apps/web/Dockerfile -t healer-web:ci .
