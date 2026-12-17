@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Loading, Notice, VerifiedBadge } from "@/components/ui";
 import { api, errorMessage, newIdempotencyKey, type S } from "@/lib/api";
-import { label, money, when } from "@/lib/format";
+import { isRemote, label, money, REMOTE_CALL_NOTE, when } from "@/lib/format";
 
 export default function ProfessionalPage() {
   const { id } = useParams<{ id: string }>();
@@ -86,6 +86,7 @@ export default function ProfessionalPage() {
           <select id="ct" value={ctype || bookableTypes[0]} onChange={(e) => setCtype(e.target.value)}>
             {bookableTypes.map((t) => <option key={t} value={t}>{label(t)}</option>)}
           </select>
+          {isRemote(ctype || bookableTypes[0]) && <p className="muted">{REMOTE_CALL_NOTE}</p>}
           {slot.consultation_types.includes("home_visit") && (
             <p className="muted">Home visits need an address and map pin — available in the mobile app.</p>
           )}

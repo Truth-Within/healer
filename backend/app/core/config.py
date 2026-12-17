@@ -109,6 +109,10 @@ class Settings(BaseSettings):
                 problems.append("console notification backends are not allowed outside development")
             if "healer_dev_only" in self.database_url:
                 problems.append("HEALER_DATABASE_URL uses the development password")
+            if any("*" in origin for origin in self.cors_origins):
+                problems.append("HEALER_CORS_ORIGINS must list exact origins, not wildcards")
+            if self.environment == "production" and "sandbox" in self.payment_providers:
+                problems.append("the sandbox payment provider is not allowed in production")
             if problems:
                 raise ValueError("Insecure configuration: " + "; ".join(problems))
         return self

@@ -45,7 +45,9 @@ export function FindScreen() {
       await api("/appointments", { headers: { "Idempotency-Key": newKey() }, body: {
         patient_id: me.patient_profile_id, slot_id: slot.id, consultation_type: type,
         confirm_fee: selected.fee_amount, acknowledged_request_not_confirmed: true } });
-      setMsg("Request sent. It is not confirmed until the professional accepts.");
+      const remote = type === "video" || type === "audio"
+        ? " HEALER does not host calls: the professional shares a call link or calls you directly." : "";
+      setMsg(`Request sent (${type.replace("_", " ")}). It is not confirmed until the professional accepts.${remote}`);
       setSelected(null);
     } catch (e) { setMsg(e instanceof ApiError ? e.message : "Could not reach HEALER."); }
   }
