@@ -46,7 +46,9 @@ class AIToolExecution(UUIDPk, Base):
                             "expired"]),
     )
 
-    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("ai_conversations.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("ai_conversations.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     tool_name: Mapped[str] = mapped_column(String(60))
     arguments: Mapped[dict] = mapped_column(JSONB)
